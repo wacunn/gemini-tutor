@@ -6,10 +6,12 @@ import asyncio
 import html
 import json
 import re
+import secrets
+import time
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, WebSocket
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi import FastAPI, HTTPException, Request, WebSocket
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -34,6 +36,36 @@ from tutor import arcade as _arcade_boot
 _arcade_boot.start_background_watchdog()
 STATIC = ROOT / "static"
 app = FastAPI(title="Gemini Tutor")
+
+_PARENT_COOKIE = "gt_parent_session"
+_PARENT_SESSION_TTL = 2 * 3600.0
+_PARENT_SESSIONS: dict[str, float] = {}
+
+
+def _is_parent_session_valid(request: Request | None) -> bool:
+    if request is None:
+        return False
+    tok = request.cookies.get(_PARENT_COOKIE) or ""
+    if not tok:
+        return False
+    now = time.time()
+    exp = _PARENT_SESSIONS.get(tok)
+    if not exp or exp < now:
+        _PARENT_SESSIONS.pop(tok, None)
+        return False
+    _PARENT_SESSIONS[tok] = now + _PARENT_SESSION_TTL
+    return True
+
+
+def _require_parent_access(request: Request | None, password: str | None = None) -> None:
+    if _is_parent_session_valid(request):
+        return
+    from tutor import arcade
+
+    try:
+        arcade.require_parent_password(password)
+    except arcade.ParentAuthError as e:
+        raise HTTPException(403, str(e))
 
 
 @app.middleware("http")
@@ -178,8 +210,46 @@ class NoteIn(BaseModel):
     note: str
 
 
+class ParentLoginIn(BaseModel):
+    password: str = ""
+
+
+@app.get("/api/parent/auth")
+def parent_auth_status(request: Request):
+    return {"authenticated": _is_parent_session_valid(request)}
+
+
+@app.post("/api/parent/login")
+def parent_login(body: ParentLoginIn):
+    from tutor import arcade
+
+    try:
+        arcade.require_parent_password(body.password)
+    except arcade.ParentAuthError as e:
+        raise HTTPException(403, str(e))
+    now = time.time()
+    for k in [k for k, v in _PARENT_SESSIONS.items() if v < now]:
+        _PARENT_SESSIONS.pop(k, None)
+    tok = secrets.token_urlsafe(32)
+    _PARENT_SESSIONS[tok] = now + _PARENT_SESSION_TTL
+    resp = JSONResponse({"ok": True})
+    resp.set_cookie(_PARENT_COOKIE, tok, httponly=True, samesite="lax", path="/")
+    return resp
+
+
+@app.post("/api/parent/logout")
+def parent_logout(request: Request):
+    tok = request.cookies.get(_PARENT_COOKIE) or ""
+    if tok:
+        _PARENT_SESSIONS.pop(tok, None)
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(_PARENT_COOKIE, path="/")
+    return resp
+
+
 @app.post("/api/parent-note")
-def parent_note(body: NoteIn):
+def parent_note(body: NoteIn, request: Request):
+    _require_parent_access(request)
     rec = load_learner()
     rec.setdefault("parent_notes", []).append({"date": now_iso(), "note": body.note.strip()})
     save_learner(rec)
@@ -195,7 +265,8 @@ class SettingsIn(BaseModel):
 
 
 @app.post("/api/settings")
-def settings(body: SettingsIn):
+def settings(body: SettingsIn, request: Request):
+    _require_parent_access(request)
     rec = load_learner()
     for k in ("voice", "name", "parent_title"):
         v = getattr(body, k)
@@ -212,7 +283,8 @@ def settings(body: SettingsIn):
 # ---------- parent view ----------
 
 @app.get("/api/parent")
-def parent_data():
+def parent_data(request: Request):
+    _require_parent_access(request)
     from tutor import arcade, guardian, skill_games
     from tutor.blackboard import QUOTA
     from tutor.curriculum_tracker import ensure_report_card, format_report_for_ui
@@ -355,7 +427,8 @@ async def update_apply():
 
 
 @app.post("/api/guardian/clear")
-def guardian_clear():
+def guardian_clear(request: Request):
+    _require_parent_access(request)
     from tutor import guardian
 
     guardian.clear_bug_lock(sandbox=None)
@@ -437,9 +510,10 @@ def arcade_verify_parent_password(body: ParentPasswordVerifyIn):
 
 
 @app.post("/api/arcade/settings")
-def arcade_settings(body: ArcadeSettingsIn):
+def arcade_settings(body: ArcadeSettingsIn, request: Request = None):
     from tutor import arcade
 
+    authed = _is_parent_session_valid(request)
     try:
         return arcade.update_parent_settings(
             enabled=body.enabled,
@@ -455,6 +529,7 @@ def arcade_settings(body: ArcadeSettingsIn):
             grant_reason=body.grant_reason,
             reset_bank=body.reset_bank,
             parent_password=body.parent_password,
+            parent_authenticated=authed,
         )
     except arcade.ParentAuthError as e:
         raise HTTPException(403, str(e))
@@ -510,15 +585,12 @@ async def arcade_stop(sandbox: int = 0):
 
 
 @app.post("/api/arcade/minecraft-parent-setup")
-async def arcade_minecraft_parent_setup(body: Optional[MinecraftParentSetupIn] = None):
+async def arcade_minecraft_parent_setup(body: Optional[MinecraftParentSetupIn] = None, request: Request = None):
     from tutor import arcade
 
     if not arcade.is_minecraft_installed():
         raise HTTPException(404, "Minecraft is not installed yet on this computer.")
-    try:
-        arcade.require_parent_password(body.parent_password if body else None)
-    except arcade.ParentAuthError as e:
-        raise HTTPException(403, str(e))
+    _require_parent_access(request, body.parent_password if body else None)
     ed = (body.edition if body else "auto").strip().lower()
     res = await asyncio.to_thread(arcade.launch_minecraft, edition=ed, parent_setup=True)
     return {"ok": True, **res, "arcade": arcade.client_status()}
@@ -638,7 +710,8 @@ def quit_app():
 
 
 @app.post("/api/clear-history")
-def clear_history():
+def clear_history(request: Request):
+    _require_parent_access(request)
     """Clears test/past session history and learned model while keeping child setup, parent notes, and API key."""
     import shutil
     from tutor.config import ACTIVITIES, DATA, PIECES, PROJECTS, SESSIONS
@@ -664,7 +737,8 @@ def clear_history():
 
 
 @app.get("/api/live")
-def live_state():
+def live_state(request: Request):
+    _require_parent_access(request)
     """Latest critic/tracker/stats for the most recent session (parent's live view)."""
     from tutor.live import LIVE
 
@@ -675,7 +749,8 @@ def live_state():
 
 
 @app.get("/api/session/{sid}")
-def session_events(sid: str):
+def session_events(sid: str, request: Request):
+    _require_parent_access(request)
     return {"events": read_session(sid), "review": read_review(sid)}
 
 

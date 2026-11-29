@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.4
+- **🔐 Password-Gated `/parent` Page & Clean Kid Studio (`server.py`, `tutor/arcade.py`, `static/parent.html`, `static/index.html`, `static/app.js`):**
+  - **Parent Password Is Now the Front Door to `/parent`**: Opening `/parent` shows a clean password sign-in screen (default `password` until changed) backed by an `HttpOnly` server-side session cookie (`POST /api/parent/login`, `POST /api/parent/logout`), locking `/api/parent`, `/api/live`, `/api/parent-note`, `/api/settings`, `/api/clear-history`, `/api/guardian/clear`, `/api/arcade/settings`, and `/api/arcade/minecraft-parent-setup` until authenticated.
+  - **Zero Override Clutter on Kid's Studio Screen**: Removed the kid-visible `🔐` override button/modal from Studio so the child never sees password or override prompts while working.
+  - **Top-of-Page Minecraft Credit Time Adjuster (`+` / `−`)**: Moved **⛏️ Minecraft Credit Time & Video Game Rewards** to the top of `/parent` with **`+15m` / `+30m` / `+60m` / `−15m`** and custom **`+ Add` / `− Remove`** controls (plus optional note, `🔧 Check Install` launch, Free Play override, and **`🔒 Lock Parent Page`** in the header).
+
 ## 1.9.3
 - **🔑 Default Parent Password (`password`) & Mandatory Current-Password Reset (`tutor/arcade.py`, `static/index.html`, `static/app.js`, `static/parent.html`):**
   - Parent Override is now locked out of the box using the default password `password` until changed (parents can keep `password` as-is or change it anytime).

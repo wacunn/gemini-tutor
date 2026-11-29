@@ -1077,6 +1077,7 @@ def client_status(rec: dict[str, Any] | None = None, *, sandbox: bool = False, p
     plat = "windows" if _is_win() else ("mac" if sys.platform == "darwin" else "chromebook")
     installed = fod_ok or mc_ok
     if not installed:
+        arc_min = ensure_arcade(rec if rec is not None else load_learner())
         return {
             "installed": False,
             "platform": plat,
@@ -1087,6 +1088,8 @@ def client_status(rec: dict[str, Any] | None = None, *, sandbox: bool = False, p
             "minecraft_flavor": "",
             "enabled": False,
             "visible": False,
+            "has_parent_password": True,
+            "using_default_parent_password": not has_custom_parent_password(arc_min),
         }
 
     if sandbox:
@@ -1286,12 +1289,14 @@ def update_parent_settings(
     grant_reason: str | None = None,
     reset_bank: bool = False,
     parent_password: str | None = None,
+    parent_authenticated: bool = False,
 ) -> dict[str, Any]:
     global _PARENT_SETUP_UNTIL
     with _STATE_LOCK:
         rec = load_learner()
         arc = ensure_arcade(rec)
-        require_parent_password(parent_password, rec=rec)
+        if not parent_authenticated:
+            require_parent_password(parent_password, rec=rec)
         if enabled is not None:
             arc["enabled"] = bool(enabled)
         if minutes_per_point is not None:
@@ -1346,14 +1351,23 @@ def update_parent_settings(
                 arc["parent_override_until"] = -1.0
                 arc.setdefault("history", []).append({"date": now_iso(), "kind": "parent_override_indefinite", "minutes": 0})
 
-        if grant_minutes and grant_minutes > 0:
-            add_m = min(240.0, float(grant_minutes))
-            arc["game_seconds_available"] += add_m * 60.0
-            entry: dict[str, Any] = {"date": now_iso(), "kind": "parent_bonus", "minutes": round(add_m, 1)}
+        if grant_minutes is not None and abs(float(grant_minutes)) >= 0.1:
+            delta_m = max(-240.0, min(240.0, float(grant_minutes)))
+            arc["game_seconds_available"] = max(0.0, float(arc.get("game_seconds_available") or 0.0) + delta_m * 60.0)
+            entry: dict[str, Any] = {
+                "date": now_iso(),
+                "kind": "parent_bonus" if delta_m > 0 else "parent_deduct",
+                "minutes": round(abs(delta_m), 1),
+            }
             reason_clean = (grant_reason or "").strip()[:80]
             if reason_clean:
                 entry["reason"] = reason_clean
             arc.setdefault("history", []).append(entry)
+            if arc["game_seconds_available"] <= 0.5 and is_minecraft_installed() and not is_parent_override_active(arc):
+                stop_minecraft(
+                    close_bedrock=bool(arc.get("gate_bedrock", True)),
+                    close_java=bool(arc.get("gate_minecraft", True)),
+                )
         if reset_bank:
             arc["game_seconds_available"] = 0.0
             arc.setdefault("history", []).append({"date": now_iso(), "kind": "parent_reset", "minutes": 0})
