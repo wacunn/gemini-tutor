@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.9.0
+- **🍁 Full Ontario Grade 2 Language (2023) Curriculum & Adaptive Grade-Minus-One Placement Engine (`curriculum/ontario_language_g2.md`, `curriculum/targets.md`, `tutor/curriculum_tracker.py`, `tutor/spelling_srs.py`, `tutor/skill_games.py`, `tutor/prompt.py`, `tutor/review.py`, `server.py`, `static/skill_arcade.js`, `static/parent.html`):**
+  - **Complete Ontario Grade 2 Language (2023) Requirements**: Added full Grade 2 Strands B1–B3, C1–C3, and D1–D3 documentation, 6 tracked Grade 2 Foundation Prerequisite expectations (`G2_B2.1_2_phonics`, `G2_B2.3_inflections`, `G2_B3.1_sentence_types`, `G2_B3.2_core_grammar`, `G2_B3.3_caps_lists`, `G2_C1_3_sequence_infer`), 14 curated Grade 2 B2.1–B2.3 spelling units in `spelling_srs.py`, and Grade 2 bridge items across Starblade Arcade banks.
+  - **Grade-Minus-One Calibration, Fast Switch-Up & Zero-Frustration Prerequisite Repair**: New/uncalibrated arenas start at `max(1, enrolled_grade - 1)` (Grade 2 for a Grade 3 learner), fast-track straight to enrolled grade level on clean performance (mid-round after 2 clean Tier-1 hits and post-run `+0.85` ZPD jump), and gently hold escalation (`ZPD <= 1.35`) whenever a prior-grade gap is detected so missed foundations get repaired briskly before pushing harder structures.
+  - **Adaptive Placement Radar on `/parent`**: Added an **Adaptive Grade-Minus-One Placement** card showing enrolled grade, diagnostic start grade, active working grade, and amber pills for any prior-grade skills currently being bridged.
+- **⛏️ Live Raw-Minute Minecraft Countup + 30-Minute Playable Buckets (`tutor/arcade.py`, `static/app.js`, `static/skill_arcade.js`, `static/parent.html`, `server.py`, `bin/minecraft-gated-launch.py`):**
+  - Replaced the frustrating `0/1 pts` / `0:00` stall with a **live raw-minute countup** (`⛏️ 4:00 / 30m`) that ticks up visibly on every verified sentence and Starblade Arcade round (including a live progress bar in the sidebar, home-screen pill, Starblade Arcade top bar, and Desktop shortcut notification), while unlocking playable time in **30-minute buckets** (`reward_game_minutes`).
+  - Also fixed a sandbox persistence bug in `tutor/arcade.py` where `_SANDBOX_ARCADE.clear()` cleared the aliased dict before deep-copying.
+
 ## 1.8.4
 - **⚡ 1-Click Hardware Auto-Tune Graphics Benchmark (`static/index.html`, `static/app.js`, `static/style.css`, `static/skill_arcade.html`, `static/skill_arcade.js`, `static/skill_arcade.css`):**
   - Added a compact **`⚡`** Graphics Auto-Tune button & popover in both the **Gemini Tutor Studio** and **Starblade Arcade** top bars (zero vertical layout shift) with a 1-click **`⚡ Auto-Tune Optimal`** Canvas2D benchmark, manual **`Ultra 2×` / `Laptop` / `Lite`** overrides, and **`↺ Reset Auto`** — persisted across Studio and Arcade via `localStorage` and applied live with zero page reload.

@@ -29,8 +29,27 @@ BOX_INTERVALS = {
     5: 30 * 86400,
 }
 
+# Systematic Ontario Grade 2 Foundation Phonics, Orthography & Affix Words (Gr. 2 B2.1–B2.3)
+# Used directly for Grade 2 learners AND as Grade-Minus-One prerequisite repair for Grade 3 learners!
+ONTARIO_GRADE2_WORDS: list[dict[str, Any]] = [
+    {"word": "black",   "parts": "bl + a + ck",   "note": "Right after a single short vowel (a), /k/ is spelled '-ck'.",                   "unit": "Gr.2 B2.2 Short Vowel -ck",     "grade": 2},
+    {"word": "shell",   "parts": "sh + e + ll",   "note": "FLSZ rule: 1-syllable word with a short vowel doubles final f, l, s, or z.",   "unit": "Gr.2 B2.2 FLSZ Doubling",       "grade": 2},
+    {"word": "train",   "parts": "tr + ai + n",   "note": "Long /a/ in the middle of a syllable is usually spelled 'ai' (train, rain).",  "unit": "Gr.2 B2.2 Positional ai/ay",    "grade": 2},
+    {"word": "play",    "parts": "pl + ay",       "note": "Long /a/ at the END of a base word is spelled 'ay' (play, stay, day).",        "unit": "Gr.2 B2.2 Positional ai/ay",    "grade": 2},
+    {"word": "float",   "parts": "fl + oa + t",   "note": "Long /o/ in the middle of a base word often uses the vowel team 'oa'.",        "unit": "Gr.2 B2.2 Vowel Teams oa/ee",   "grade": 2},
+    {"word": "coin",    "parts": "c + oi + n",    "note": "Use 'oi' in the middle of a word (coin, join) and 'oy' at the end (toy).",     "unit": "Gr.2 B2.2 Positional oi/oy",    "grade": 2},
+    {"word": "shout",   "parts": "sh + ou + t",   "note": "'ou' spells /ow/ in the middle before 't' or 'nd' (shout, sound).",             "unit": "Gr.2 B2.2 Positional ou/ow",    "grade": 2},
+    {"word": "jumped",  "parts": "jump + ed",     "note": "Past tense '-ed' keeps its spelling even when it sounds like /t/ (jumped).",   "unit": "Gr.2 B2.3 Inflectional -ed",    "grade": 2},
+    {"word": "boxes",   "parts": "box + es",      "note": "Add '-es' (not just '-s') after x, s, sh, ch, or z (box -> boxes).",           "unit": "Gr.2 B2.3 Plural -s vs -es",    "grade": 2},
+    {"word": "faster",  "parts": "fast + er",     "note": "Add '-er' to compare two things (fast -> faster); base word stays intact.",    "unit": "Gr.2 B2.3 Comparative -er/-est","grade": 2},
+    {"word": "unlock",  "parts": "un + lock",     "note": "Prefix 'un-' means 'opposite of' + base 'lock' (short o + -ck).",              "unit": "Gr.2 B2.3 Everyday Prefixes",   "grade": 2},
+    {"word": "replay",  "parts": "re + play",     "note": "Prefix 're-' means 'again' + base 'play' (ends in 'ay').",                     "unit": "Gr.2 B2.3 Everyday Prefixes",   "grade": 2},
+    {"word": "catch",   "parts": "c + a + tch",   "note": "Right after a single short vowel (a), /ch/ is spelled '-tch' (catch, match).", "unit": "Gr.2 B2.2 Positional -tch",     "grade": 2},
+    {"word": "helpful", "parts": "help + ful",    "note": "Suffix '-ful' (full of) always has ONE 'l' at the end (help + ful).",          "unit": "Gr.2 B2.3 Common Suffixes",     "grade": 2},
+]
+
 # Systematic Ontario Grade 3–4 Orthographic & Morphological Curriculum (B2.1–B2.3, Gr. 4 B2.1)
-ONTARIO_CURRICULUM_WORDS: list[dict[str, str]] = [
+ONTARIO_CURRICULUM_WORDS: list[dict[str, Any]] = [
     # Unit 1: 1-1-1 Consonant Doubling
     {
         "word": "trapped",
@@ -198,8 +217,15 @@ def select_word_for_session(rec: dict[str, Any], session_misspellings: list[dict
             c["note"] = ws["note"]
         return c
 
-    # 3. Systematic Ontario Grade 3–4 Orthography / Morphology Progression
-    for item in ONTARIO_CURRICULUM_WORDS:
+    # 3. Grade-Aware Systematic Ontario Progression (starts with Grade 2 foundations if Grade <= 2 or Grade 2 spelling gaps exist!)
+    grade = int(rec.get("grade") or 3)
+    rc_sk = ((rec.get("report_card") or {}).get("skills") or {})
+    g2_ph_lvl = int((rc_sk.get("G2_B2.1_2_phonics") or {}).get("level") or 0)
+    g2_inf_lvl = int((rc_sk.get("G2_B2.3_inflections") or {}).get("level") or 0)
+    needs_g2_bridge = (grade <= 2) or (g2_ph_lvl in (1, 2)) or (g2_inf_lvl in (1, 2))
+    ordered_pool = (ONTARIO_GRADE2_WORDS + ONTARIO_CURRICULUM_WORDS) if needs_g2_bridge else ONTARIO_CURRICULUM_WORDS
+
+    for item in ordered_pool:
         key = item["word"].lower()
         if key not in cards and key not in studied_today:
             cards[key] = {
@@ -208,6 +234,7 @@ def select_word_for_session(rec: dict[str, Any], session_misspellings: list[dict
                 "parts": item["parts"],
                 "note": item["note"],
                 "unit": item["unit"],
+                "grade": item.get("grade", 3),
                 "source": "curriculum",
                 "box": 1,
                 "next_due": now,
@@ -217,7 +244,7 @@ def select_word_for_session(rec: dict[str, Any], session_misspellings: list[dict
             return cards[key]
 
     # Fallback: lowest-box card
-    fallback = ONTARIO_CURRICULUM_WORDS[0]
+    fallback = ordered_pool[0]
     return cards.get(fallback["word"], {**fallback, "wrote": "", "box": 1, "source": "curriculum"})
 
 

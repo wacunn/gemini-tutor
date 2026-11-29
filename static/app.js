@@ -248,6 +248,12 @@ function renderHeroStarters(savedProjects) {
     } else if (arc.minecraft_installed) {
       arcadeHeroPills += `<button type="button" class="hero-pill arcade-hero" data-play-arcade="minecraft">⛏️ Play Minecraft (${tStr})</button>`;
     }
+  } else if (arc.visible && !arc.can_play) {
+    const earnedSec = Number(arc.earned_towards_bucket_seconds) || 0;
+    const bucketMin = Number(arc.bucket_minutes || arc.reward_game_minutes) || 30;
+    const icon = arc.minecraft_installed ? "⛏️" : "🎮";
+    const name = arc.minecraft_installed ? "Minecraft" : "Game Time";
+    arcadeHeroPills += `<button type="button" class="hero-pill" data-arcade-bucket-info="1" title="Counts up live in raw minutes! Plays in ${bucketMin}-minute buckets.">${icon} ${name}: ${fmtClock(earnedSec)} / ${bucketMin}m</button>`;
   }
   box.innerHTML = `${contPill}${arcadeHeroPills}
     <button type="button" class="hero-pill skill-arcade-hero" data-open-skill-arcade="1">🕹️ Starblade Arcade</button>
@@ -268,6 +274,17 @@ function renderHeroStarters(savedProjects) {
   }
   const saBtn = box.querySelector("[data-open-skill-arcade]");
   if (saBtn) saBtn.onclick = () => openSkillArcade();
+  const bucketBtn = box.querySelector("[data-arcade-bucket-info]");
+  if (bucketBtn) {
+    bucketBtn.onclick = () => {
+      const a = state.arcade || {};
+      const earnedSec = Number(a.earned_towards_bucket_seconds) || 0;
+      const bucketMin = Number(a.bucket_minutes || a.reward_game_minutes) || 30;
+      const toGoSec = Number(a.seconds_to_next_bucket ?? Math.max(0, bucketMin * 60 - earnedSec));
+      const gName = a.minecraft_installed ? "Minecraft" : "your game";
+      toast(`⛏️ You've earned ${fmtClock(earnedSec)} so far! ${gName} unlocks in ${bucketMin}-minute buckets — ${fmtClock(toGoSec)} more to go!`);
+    };
+  }
   box.querySelectorAll("[data-play-arcade]").forEach((el) => {
     el.onclick = () => {
       const kind = el.dataset.playArcade;
@@ -2297,19 +2314,27 @@ function renderArcadeUI() {
     return;
   }
 
-  const chunkMinDone = Math.floor((Number(arc.committed_work_seconds) || 0) / 60);
   const mpp = Number(arc.minutes_per_point) || 15;
-  const pts = Number(arc.points) || 0;
   const ptu = Number(arc.points_to_unlock) || 1;
-  const rgm = Number(arc.reward_game_minutes) || 30;
+  const rgm = Number(arc.bucket_minutes || arc.reward_game_minutes) || 30;
   const avail = Number(arc.game_seconds_available) || 0;
+  const earnedToward = Number(arc.earned_towards_bucket_seconds) || 0;
+  const totalEarned = Number(arc.total_earned_game_seconds ?? (avail + earnedToward)) || 0;
+  const toNext = Number(arc.seconds_to_next_bucket ?? Math.max(0, rgm * 60 - earnedToward)) || 0;
+  const pct = Math.max(0, Math.min(100, Math.round((earnedToward / Math.max(1, rgm * 60)) * 100)));
+  const icon = arc.minecraft_installed ? "⛏️" : "🎮";
+  const gTitle = arc.minecraft_installed ? "Minecraft Time" : "Game Time";
   const tStr = arcadeTimeLabel(arc);
 
   pill.hidden = false;
-  pill.textContent = arc.parent_override_active
-    ? `🔓 Free Play · ⭐ ${pts}/${ptu} pts · ${chunkMinDone}/${mpp}m solid writing`
-    : `⭐ ${pts}/${ptu} pts · ${chunkMinDone}/${mpp}m solid writing`;
-  pill.title = `Every ${mpp} min of active, verified writing earns 1 point (saved across sessions). ${ptu === 1 ? `1 point (${mpp} min)` : `${ptu} points (${mpp * ptu} min)`} unlocks ${rgm} min of game time!`;
+  if (arc.parent_override_active) {
+    pill.textContent = `🔓 Free Play · ${icon} ${fmtClock(earnedToward)} / ${rgm}m`;
+  } else if (avail >= 1) {
+    pill.textContent = `${icon} ${fmtClock(avail)} ready${earnedToward >= 1 ? ` · +${fmtClock(earnedToward)}/${rgm}m` : ""}`;
+  } else {
+    pill.textContent = `${icon} ${fmtClock(earnedToward)} / ${rgm}m`;
+  }
+  pill.title = `Raw game time counts up every verified sentence & Starblade run! Playable in ${rgm}-minute buckets (${fmtClock(toNext)} to next ${rgm}m bucket; ${mpp * ptu}m solid work = ${rgm}m game time).`;
 
   if (arc.fod_installed && arc.can_play) {
     fodBtn.hidden = false;
@@ -2367,10 +2392,14 @@ function renderArcadeUI() {
     }
   }
   const sideSub = arc.parent_override_active
-    ? `🔓 Parent Override active (banked time paused) · ${chunkMinDone} / ${mpp} min toward next point`
-    : `${chunkMinDone} / ${mpp} min toward next point · ${avail >= 1 ? `${fmtClock(avail)} game time ready` : `${Math.max(1, ptu * mpp - (pts * mpp + chunkMinDone))}m solid writing to unlock ${rgm}m`}`;
+    ? `🔓 Parent Override active (bank paused) · ${fmtClock(earnedToward)} / ${rgm}m toward next ${rgm}m bucket`
+    : (avail >= 1
+      ? `${fmtClock(avail)} ready to play · +${fmtClock(earnedToward)} / ${rgm}m toward next ${rgm}m bucket`
+      : `Counts up live · Playable in ${rgm}-min buckets (${fmtClock(toNext)} to go)`);
+  const barHtml = `<div style="height:6px;border-radius:999px;background:rgba(255,255,255,0.12);overflow:hidden;margin:6px 0 4px"><div style="height:100%;width:${avail >= 1 && earnedToward < 1 ? 100 : pct}%;background:linear-gradient(90deg,#34d399,#60a5fa);transition:width .35s ease"></div></div>`;
   sideBox.innerHTML = `
-    <div style="font-weight:600;color:#a8dab5">🎮 Video Game Points: ${pts} / ${ptu}</div>
+    <div style="font-weight:600;color:#a8dab5">${icon} ${gTitle}: ${avail >= 1 ? `${fmtClock(totalEarned)} earned` : `${fmtClock(earnedToward)} / ${rgm}m`}</div>
+    ${barHtml}
     <div class="muted" style="font-size:.79rem">${sideSub}</div>
     ${sideBtns}`;
   sideBox.querySelectorAll("[data-side-arcade]").forEach((b) => {

@@ -225,13 +225,27 @@
       background: #2c2f33;
     }
 
-    .rc-bar.on-1 { background: var(--r); }
-    .rc-bar.on-2 { background: var(--y); }
-    .rc-bar.on-3 { background: var(--g); }
-    .rc-bar.on-4 { background: var(--b); }
+    .rc-bar.on-1 {
+      background: var(--r);
+    }
+
+    .rc-bar.on-2 {
+      background: var(--y);
+    }
+
+    .rc-bar.on-3 {
+      background: var(--g);
+    }
+
+    .rc-bar.on-4 {
+      background: var(--b);
+    }
 
     @media (max-width: 800px) {
-      .rc-row { grid-template-columns: 1fr; gap: 6px; }
+      .rc-row {
+        grid-template-columns: 1fr;
+        gap: 6px;
+      }
     }
   </style>
 </head>
@@ -249,7 +263,8 @@
         <a href="/"><button type="button" class="ghost">← Back to Studio</button></a>
       </div>
     </div>
-    <div id="guardianBanner" class="card" hidden style="margin-top:14px;border:2px solid #f28b82;background:#2a1919"></div>
+    <div id="guardianBanner" class="card" hidden style="margin-top:14px;border:2px solid #f28b82;background:#2a1919">
+    </div>
     <div id="quotaNotice" class="card" hidden style="margin-top:14px;border:1px solid #fdd663;color:#fdd663"></div>
 
     <h2>Conversation Topics &amp; Safety Watcher</h2>
@@ -264,7 +279,10 @@
 
     <h2>How the coach is adapting to him</h2>
     <div class="grid" id="coach"></div>
-    <details style="margin-top:12px"><summary>Coach decision log (latest first)</summary><div id="coachLog" class="t" style="margin-top:10px"></div></details>
+    <details style="margin-top:12px">
+      <summary>Coach decision log (latest first)</summary>
+      <div id="coachLog" class="t" style="margin-top:10px"></div>
+    </details>
 
     <h2>Ontario Curriculum Report Card (Grades 3–4)</h2>
     <div id="reportCard"></div>
@@ -330,7 +348,8 @@
         <label style="flex:1;min-width:140px">What they call you <input id="parentTitle" /></label>
       </div>
       <div class="row" style="flex-wrap:wrap;margin-bottom:10px">
-        <label style="display:flex;align-items:center;gap:8px;width:auto"><input id="cursiveReady" type="checkbox" style="width:auto" /> Ready to start cursive (the coach will introduce a few letters at a time)</label>
+        <label style="display:flex;align-items:center;gap:8px;width:auto"><input id="cursiveReady" type="checkbox"
+            style="width:auto" /> Ready to start cursive (the coach will introduce a few letters at a time)</label>
       </div>
       <div class="row" style="flex-wrap:wrap">
         <label style="flex:1;min-width:160px">Voice <select id="voice"></select></label>
@@ -424,8 +443,8 @@
         const statusBadge = activeLock
           ? '<span class="bad">Paused for parent check-in</span>'
           : gAlerts.some(a => a.level === "watch")
-          ? '<span class="warn">All clear · Watch notes logged</span>'
-          : '<span class="ok">All clear</span>';
+            ? '<span class="warn">All clear · Watch notes logged</span>'
+            : '<span class="ok">All clear</span>';
         const watchNotesHtml = gAlerts.length
           ? gAlerts.slice(0, 6).map(a => `<div style="margin:6px 0;padding-top:6px;border-top:1px solid #2c2f33">
               <span class="pill" style="color:${a.level === "nervous_stop" ? "#f28b82" : "#fdd663"}">${a.level === "nervous_stop" ? "Paused" : "Watch"} · ${esc(a.category || "")}</span>
@@ -439,8 +458,8 @@
           const stBadge = st.status === "nervous_stop"
             ? '<span class="pill" style="color:#f28b82">Paused for parent</span>'
             : st.status === "watch"
-            ? '<span class="pill" style="color:#fdd663">Worth a look</span>'
-            : '<span class="pill" style="color:#81c995">All clear</span>';
+              ? '<span class="pill" style="color:#fdd663">Worth a look</span>'
+              : '<span class="pill" style="color:#81c995">All clear</span>';
           const pills = (st.topics || []).map(tp => `<span class="pill">${esc(tp)}</span>`).join(" ");
           const samples = (st.samples || []).slice(-3).map(s => `<div class="muted" style="font-size:.83rem">• “${esc(s)}”</div>`).join("");
           return `<div class="card">
@@ -543,17 +562,48 @@
             <div class="card" style="margin-top:12px">
               <h3>${esc(sname)}</h3>
               ${items.map(it => {
-                const bars = [1, 2, 3, 4].map(n => `<span class="rc-bar ${it.level >= n ? "on-" + it.level : ""}"></span>`).join("");
-                const cls = it.level >= 3 ? "ok" : it.level === 2 ? "warn" : it.level === 1 ? "bad" : "muted";
-                return `<div class="rc-row">
+            const bars = [1, 2, 3, 4].map(n => `<span class="rc-bar ${it.level >= n ? "on-" + it.level : ""}"></span>`).join("");
+            const cls = it.level >= 3 ? "ok" : it.level === 2 ? "warn" : it.level === 1 ? "bad" : "muted";
+            return `<div class="rc-row">
                   <div><span class="pill">${esc(it.code)}</span></div>
                   <div><div style="font-weight:500">${esc(it.name)}</div><div class="muted" style="font-size:.82rem">${esc(it.desc)}</div></div>
                   <div><div class="rc-bars">${bars}</div><div class="${cls}" style="font-size:.82rem">${esc(it.level_label)} ${trendIcon(it.trend)}</div></div>
                   <div class="muted" style="font-size:.84rem">${it.evidence ? `“${esc(it.evidence)}”` : "Awaiting session evidence"}</div>
                 </div>`;
-              }).join("")}
+          }).join("")}
             </div>`).join("");
+          const pl = rc.placement || null;
+          const placementCard = pl ? (() => {
+            const gaps = pl.prereq_gaps || [];
+            const statusMap = {
+              bridging_prior_grade: { label: `Bridging Grade ${pl.prereq_grade} Foundations`, cls: "warn" },
+              calibrating_grade_minus_1: { label: `Calibrating at Grade ${pl.start_grade} (Grade − 1)`, cls: "muted" },
+              at_grade_level: { label: `Operating at Grade ${pl.enrolled_grade}`, cls: "ok" },
+              extending: { label: `Extending (Grade ${pl.active_grade})`, cls: "ok" },
+            };
+            const st = statusMap[pl.scale_status] || { label: `Grade ${pl.active_grade}`, cls: "muted" };
+            const gapPills = gaps.length
+              ? `<div style="margin-top:8px"><div class="warn" style="font-size:.84rem;font-weight:500;margin-bottom:4px">Prior-grade skills flagged to strengthen before scaling up:</div>${gaps.map(g => `<span class="pill" style="border:1px solid rgba(251,191,36,0.55)">${esc(g.code || g.id)} · ${esc(g.label || g.name || "")}</span>`).join("")}</div>`
+              : (pl.ready_for_grade_level
+                ? `<div class="ok" style="font-size:.84rem;margin-top:8px">✓ Grade ${pl.prereq_grade} foundations clear — fast-scaled to Grade ${pl.active_grade}.</div>`
+                : `<div class="muted" style="font-size:.84rem;margin-top:8px">Starting at Grade ${pl.start_grade} to verify foundations first; will switch up swiftly to Grade ${pl.enrolled_grade} as soon as Grade ${pl.start_grade} items are solid.</div>`);
+            return `<div class="card" style="margin-bottom:12px;border:1px solid rgba(138,180,248,0.35)">
+              <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:12px">
+                <div>
+                  <h3>🎯 Adaptive Grade-Minus-One Placement</h3>
+                  <div class="${st.cls}" style="font-size:1.05rem;font-weight:500">${esc(st.label)}</div>
+                  <div class="muted" style="margin-top:4px;font-size:.88rem">${esc(pl.summary || "")}</div>
+                </div>
+                <div style="text-align:right">
+                  <div style="font-size:.88rem"><span class="pill">Enrolled: Gr. ${pl.enrolled_grade}</span> <span class="pill">Start: Gr. ${pl.start_grade}</span> <span class="pill">Active: Gr. ${pl.active_grade}</span></div>
+                  <div class="muted" style="font-size:.8rem;margin-top:4px">${pl.prereq_solid_count ?? 0}/${pl.prereq_total_count ?? 0} Grade ${pl.prereq_grade} foundations solid</div>
+                </div>
+              </div>
+              ${gapPills}
+            </div>`;
+          })() : "";
           $("reportCard").innerHTML = `
+            ${placementCard}
             <div class="card">
               <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:12px">
                 <div>
@@ -563,7 +613,7 @@
                 </div>
                 <div style="text-align:right">
                   <div class="big">${rc.solid_count}<span class="muted" style="font-size:1rem"> / ${rc.total_expectations}</span></div>
-                  <div class="muted">at Grade 3 Solid+ (${rc.assessed_count} assessed)</div>
+                  <div class="muted">at Level 3 Solid+ (${rc.assessed_count} assessed)</div>
                 </div>
               </div>
             </div>${strandCards}`;
@@ -592,6 +642,7 @@
         const recent = SA.recent_runs || [];
         const studioFlags = SA.studio_flags || [];
         const troubleWords = SA.trouble_words || [];
+        const prereqGaps = SA.prereq_gaps || [];
         const cards = games.map(g => {
           const stars = [1, 2, 3].map(n => `<span style="color:${g.mastery_stars >= n ? "var(--y)" : "#3c4043"}">★</span>`).join("");
           const stat = g.id === "typing_arena" && g.best_wpm > 0
@@ -618,10 +669,11 @@
           const sent = r.production_sentence ? `<div class="muted" style="margin-left:14px">✍️ “${esc(r.production_sentence)}”</div>` : "";
           return `<li style="margin-bottom:6px">${dt} — <b>${esc(r.title)}</b>: ${r.correct}/${r.total} (<b>${r.accuracy}%</b>)${wpmTxt}${zpdBadge}${sent}</li>`;
         }).join("");
-        const loopBanner = (studioFlags.length || troubleWords.length)
+        const loopBanner = (studioFlags.length || troubleWords.length || prereqGaps.length)
           ? `<div class="card" style="margin-bottom:12px;border:1px solid rgba(56,189,248,0.45)">
               <h3 style="margin:0 0 4px">🔄 Closed-Loop Studio → Stealth Arcade Queue</h3>
               <div class="muted" style="font-size:.86rem">
+                ${prereqGaps.length ? `<div class="warn"><b>Prior-grade (Grade − 1) foundations queued before scaling up:</b> ${prereqGaps.map(g => esc(g.label || g.skill || "")).join(" · ")}</div>` : ""}
                 ${studioFlags.length ? `<div><b>Skills flagged from comic/story writing:</b> ${studioFlags.map(esc).join(" · ")}</div>` : ""}
                 ${troubleWords.length ? `<div><b>Confusable words queued for Starshield Turret:</b> ${troubleWords.map(esc).join(", ")}</div>` : ""}
               </div>
@@ -676,8 +728,8 @@
         const gateJavaLabel = isWin
           ? `Gate Minecraft Java (${esc(javaLabel)}) on Windows (silent login watchdog, Desktop shortcut &amp; auto-close at 0:00)`
           : isMac
-          ? "Gate Minecraft on Mac (login watchdog &amp; auto-close at 0:00)"
-          : "Gate Minecraft on ChromeOS / Linux (launcher wrapper, login watchdog &amp; auto-close at 0:00)";
+            ? "Gate Minecraft on Mac (login watchdog &amp; auto-close at 0:00)"
+            : "Gate Minecraft on ChromeOS / Linux (launcher wrapper, login watchdog &amp; auto-close at 0:00)";
         const chunkDoneMin = Math.round(((Number(A.committed_work_seconds) || 0) / 60) * 10) / 10;
 
         const tags = [];
@@ -725,8 +777,8 @@
             <div class="card">
               <h3>Earned Game Bank, Writing Progress &amp; Parent Override</h3>
               <div style="margin-bottom:8px">${gameTags}</div>
-              <div class="big">${fmtMinSec(A.game_seconds_available)} <span class="muted" style="font-size:1rem">shared bank (usable in any installed game)</span></div>
-              <div style="margin-top:8px">Points toward next unlock: <b>${A.points ?? 0} / ${ptu}</b> · Current point progress: <b>${chunkDoneMin} / ${mpp} min</b> (saved across sessions)</div>
+              <div class="big">${fmtMinSec(A.game_seconds_available)} <span class="muted" style="font-size:1rem">playable bank (${rgm}-min buckets)</span></div>
+              <div style="margin-top:8px">Live countup toward next ${rgm}m bucket: <b>${fmtMinSec(A.earned_towards_bucket_seconds)} / ${rgm}m 00s</b> <span class="muted">(from ${chunkDoneMin} / ${mpp} min solid work · ${A.points ?? 0}/${ptu} pts)</span></div>
               <div class="muted" style="margin-top:6px;font-size:.86rem">
                 All-time solid writing: <b>${A.lifetime_work_minutes ?? 0}m</b> (${A.lifetime_sentences_verified ?? 0} verified sentences) · Game time played: <b>${A.lifetime_game_minutes_played ?? 0}m</b>
               </div>
@@ -976,11 +1028,11 @@
         $("updMsg").textContent = "Updated. If the page doesn't come back, close it and click the Gemini Tutor icon again.";
       };
       $("clearHist").onclick = async () => {
-  if (!confirm("Clear all session logs and reset learned history (keeps setup, parent notes, and API key)?")) return;
-  await fetch("/api/clear-history", { method: "POST" });
-  loadAll();
-};
-$("quitApp").onclick = async () => {
+        if (!confirm("Clear all session logs and reset learned history (keeps setup, parent notes, and API key)?")) return;
+        await fetch("/api/clear-history", { method: "POST" });
+        loadAll();
+      };
+      $("quitApp").onclick = async () => {
         if (!confirm("Quit Gemini Tutor? Click the Gemini Tutor icon to start it again.")) return;
         await fetch("/api/quit", { method: "POST" });
         document.body.innerHTML = '<div class="wrap"><h1>Gemini Tutor is closed.</h1><p class="muted">Click the Gemini Tutor icon to start it again.</p></div>';

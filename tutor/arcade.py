@@ -1023,8 +1023,9 @@ def _active_record_and_arc(sandbox: bool = False) -> tuple[dict[str, Any] | None
 
 def _persist(rec: dict[str, Any] | None, arc: dict[str, Any], sandbox: bool = False) -> None:
     if sandbox or rec is None:
+        snap = copy.deepcopy(arc)
         _SANDBOX_ARCADE.clear()
-        _SANDBOX_ARCADE.update(copy.deepcopy(arc))
+        _SANDBOX_ARCADE.update(snap)
         return
     rec["arcade"] = arc
     save_learner(rec)
@@ -1101,6 +1102,12 @@ def client_status(rec: dict[str, Any] | None = None, *, sandbox: bool = False, p
     pts = int(arc["points_towards_unlock"])
     total_target_min = mpp * ptu
     total_done_sec = pts * chunk_sec + committed
+    ratio = rgm / max(1, total_target_min)
+    bucket_sec = rgm * 60
+    earned_towards_bucket_sec = round(min(float(bucket_sec), total_done_sec * ratio), 1)
+    total_earned_game_sec = round(avail_sec + earned_towards_bucket_sec, 1)
+    buckets_ready = int(avail_sec // bucket_sec) if bucket_sec > 0 else 0
+    sec_to_next_bucket = round(max(0.0, float(bucket_sec) - earned_towards_bucket_sec), 1)
 
     ov_raw = float(arc.get("parent_override_until") or 0.0)
     override_active = is_parent_override_active(arc, now)
@@ -1146,7 +1153,13 @@ def client_status(rec: dict[str, Any] | None = None, *, sandbox: bool = False, p
         "points_to_unlock": ptu,
         "total_work_minutes_needed": total_target_min,
         "reward_game_minutes": rgm,
-        "work_to_game_ratio": round(rgm / max(1, total_target_min), 2),
+        "bucket_minutes": rgm,
+        "bucket_seconds": bucket_sec,
+        "earned_towards_bucket_seconds": earned_towards_bucket_sec,
+        "total_earned_game_seconds": total_earned_game_sec,
+        "buckets_ready": buckets_ready,
+        "seconds_to_next_bucket": sec_to_next_bucket,
+        "work_to_game_ratio": round(ratio, 2),
         "lock_standalone": bool(arc.get("lock_standalone", False)),
         "gate_minecraft": bool(arc.get("gate_minecraft", True)),
         "gate_bedrock": bool(arc.get("gate_bedrock", True)),
@@ -1619,23 +1632,25 @@ class SessionArcadeTracker:
                 "milestone": "unlocked",
                 "unlocked_minutes": mins,
                 "points_gained": res["points_gained"],
-                "message": f"🎮 VIDEO GAME TIME EARNED! +{mins} min of {game_label} unlocked!",
+                "message": f"⛏️ {mins}-MIN BUCKET UNLOCKED! +{mins} min of {game_label} ready to play!",
                 "tutor_note": (
                     f" [GAME REWARD UNLOCKED: He just completed {status['total_work_minutes_needed']} minutes of solid, "
-                    f"high-quality writing and earned {mins} minutes of {game_label} time! Briefly congratulate him in "
+                    f"high-quality writing and unlocked a full {mins}-minute {game_label} bucket! Briefly acknowledge it in "
                     f"1 short clause and let him know he can click Play {game_label} at the top whenever he's ready or keep writing.]"
                 ),
                 "arcade": status,
             }
+        earned_now = float(status.get("earned_towards_bucket_seconds") or 0.0)
+        bucket_m = int(status.get("bucket_minutes") or status.get("reward_game_minutes") or 30)
+        e_min, e_sec = divmod(int(round(earned_now)), 60)
         if res["points_gained"] > 0:
-            rem_pts = max(1, status["points_to_unlock"] - status["points"])
             return {
                 "milestone": "point",
                 "unlocked_minutes": 0,
                 "points_gained": res["points_gained"],
                 "message": (
-                    f"⭐ +{res['points_gained']} Video Game Point! "
-                    f"({status['points']}/{status['points_to_unlock']} pts — {rem_pts * status['minutes_per_point']}m more solid writing unlocks {game_label}!)"
+                    f"⛏️ {e_min}:{e_sec:02d} / {bucket_m}m earned toward {game_label}! "
+                    f"(Unlocks in {bucket_m}-min buckets)"
                 ),
                 "tutor_note": "",
                 "arcade": status,
@@ -1692,22 +1707,33 @@ def record_skill_game_credit(
         status = client_status(rec, sandbox=sandbox)
 
     games = []
-    if is_fod_installed():
-        games.append("Fists of Doom")
     if is_minecraft_installed():
         games.append("Minecraft")
+    if is_fod_installed():
+        games.append("Fists of Doom")
     game_label = " / ".join(games) if games else "video games"
 
-    mins_added = round(credit_s / 60.0, 1)
+    ratio = float(status.get("work_to_game_ratio") or 2.0)
+    earned_game_s = round(credit_s * ratio, 1)
+    earned_game_m = round(earned_game_s / 60.0, 1)
+    bucket_m = int(status.get("bucket_minutes") or status.get("reward_game_minutes") or 30)
+    bucket_now_s = int(round(float(status.get("earned_towards_bucket_seconds") or 0.0)))
+    b_min, b_sec = divmod(bucket_now_s, 60)
+
     if res["unlocked_minutes"] > 0:
-        msg = f"🎮 UNLOCKED +{res['unlocked_minutes']} min of {game_label} time! (+{mins_added}m solid {game_title})"
-    elif res["points_gained"] > 0:
-        msg = f"⭐ +{res['points_gained']} Video Game Point from {game_title}! (+{mins_added}m banked)"
+        msg = (
+            f"⛏️ {res['unlocked_minutes']}-MIN BUCKET UNLOCKED! "
+            f"+{earned_game_m}m earned from {game_title} — ready to play {game_label}!"
+        )
     else:
-        msg = f"⏱ +{mins_added}m solid work banked toward {game_label}!"
+        msg = (
+            f"⛏️ +{earned_game_m}m earned toward {game_label}! "
+            f"({b_min}:{b_sec:02d} / {bucket_m}m — plays in {bucket_m}m buckets)"
+        )
 
     return {
         "credited_seconds": credit_s,
+        "earned_game_seconds": earned_game_s,
         "unlocked_minutes": int(res["unlocked_minutes"]),
         "points_gained": int(res["points_gained"]),
         "visible": True,

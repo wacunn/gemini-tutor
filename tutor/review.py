@@ -33,8 +33,9 @@ Your job: turn what actually happened into an honest, evidence-based model of th
 - ideas_to_try should be concrete and genuinely new where helpful — new kinds of activities or games, not variations on worksheets.
 - The plan is a starting point for the live tutor, not a script. Keep it to what fits in 15 minutes.
 - notes_for_parent: plain language, short, honest, useful; include anything the parent should try or watch for at home.
-- expectation_ratings: evaluate ONLY the Ontario expectations that had direct evidence in this session using Ontario's 1–4 scale:
-  1 = Emerging (needed heavy scaffolding), 2 = Approaching (succeeded with prompts), 3 = Solid Grade 3 Met (applied independently), 4 = Extending / Grade 4+.
+- expectation_ratings: evaluate ONLY the Ontario expectations that had direct evidence in this session using Ontario's 1–4 scale against each expectation's grade level (including Grade 2 Foundation Prerequisite `G2_*` ids when Grade 2 phonics, inflections, simple/compound sentences, core grammar like was/were, capitalization/list commas, or sequencing/inference are observed):
+  1 = Emerging (needed heavy scaffolding), 2 = Approaching (succeeded with prompts), 3 = Solid / Met (applied independently), 4 = Extending (above expectation).
+  If prior-grade (Grade − 1) foundations show gaps, rate those `G2_*` expectations honestly at Level 1 or 2 and prioritize repairing them gently in `plan_next_session` before pushing harder grade-level structures.
   Quote exact words from the session in `evidence`. Omit expectations that had zero evidence today.
 Return strict JSON only."""
 
@@ -161,11 +162,14 @@ def review_session(session_id: str) -> dict[str, Any]:
         _mark_reviewed(session_id)
         return result
 
+    rc_now = curriculum_tracker.ensure_report_card(rec)
+    placement_now = curriculum_tracker.compute_adaptive_placement(rec, rc_now)
     exp_list_txt = "\n".join(
         f"- {e['id']} ({e['code']} — {e['name']}): {e['desc']}" for e in curriculum_tracker.ONTARIO_EXPECTATIONS
     )
     prompt = (
         f"CHILD: {name}, grade {rec.get('grade', 3)}.\n\n"
+        f"ADAPTIVE GRADE-MINUS-ONE PLACEMENT:\n{json.dumps(placement_now, indent=2)}\n\n"
         f"PARENT NOTES:\n" + "\n".join(f"- {n['note']}" for n in rec.get("parent_notes", [])) + "\n\n"
         f"ONTARIO EXPECTATIONS FOR REPORT CARD (use these exact ids in expectation_ratings):\n{exp_list_txt}\n\n"
         f"CURRENT REPORT CARD:\n{json.dumps(rec.get('report_card', {}), indent=2)}\n\n"

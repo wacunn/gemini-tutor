@@ -431,6 +431,37 @@ SENTENCE_SURGERY_BANK: list[dict[str, Any]] = [
          {"raw": "apples", "fix": "apples.", "bug": True, "hint": "End with a period!"},
      ],
      "explain": "Use commas to separate three or more items in a series: torches, cobblestone, and apples."},
+    # ---- Grade 2 Foundation Bridge Items (B3.1 Sentence Types, B3.3 Proper Nouns, Possessives & List Commas) ----
+    {"id": "ss_g2_m01", "mode": "mechanics", "tier": 1, "grade": 2, "skill": "G2_B3.3_caps_lists",
+     "prompt": "Fix the proper noun, start capital & question mark!",
+     "tokens": [
+         {"raw": "did", "fix": "Did", "bug": True, "hint": "Capitalize the first word of a question!"},
+         {"raw": "maya", "fix": "Maya", "bug": True, "hint": "Capitalize a person's name (proper noun)!"},
+         {"raw": "find", "fix": "find", "bug": False},
+         {"raw": "the", "fix": "the", "bug": False},
+         {"raw": "key", "fix": "key?", "bug": True, "hint": "Asking sentences end with a question mark (?)!"},
+     ],
+     "explain": "Start with a capital, capitalize names like 'Maya', and end a question with '?'."},
+    {"id": "ss_g2_m02", "mode": "mechanics", "tier": 1, "grade": 2, "skill": "G2_B3.3_caps_lists",
+     "prompt": "Fix the city name, possessive apostrophe & end mark!",
+     "tokens": [
+         {"raw": "leos", "fix": "Leo's", "bug": True, "hint": "Capitalize 'Leo' and add 's to show it belongs to him!"},
+         {"raw": "drone", "fix": "drone", "bug": False},
+         {"raw": "flew", "fix": "flew", "bug": False},
+         {"raw": "over", "fix": "over", "bug": False},
+         {"raw": "toronto", "fix": "Toronto!", "bug": True, "hint": "Capitalize the city name 'Toronto' and end with '!'"},
+     ],
+     "explain": "Names and cities get capitals ('Leo's', 'Toronto'), and 's shows ownership."},
+    {"id": "ss_g2_f01", "mode": "fragment", "tier": 1, "grade": 2, "skill": "G2_B3.1_sentence_types",
+     "prompt": "Complete this sentence so it tells BOTH who and what happened!",
+     "broken": "The red Toronto streetcar...",
+     "missing": "action",
+     "choices": [
+         {"text": "The red Toronto streetcar rang its loud bell.", "ok": True},
+         {"text": "The red Toronto streetcar on King Street.", "ok": False, "why": "Still missing an action word (verb) — what did it DO?"},
+         {"text": "The big shiny red Toronto streetcar.", "ok": False, "why": "Adding describing words still leaves out what it did!"},
+     ],
+     "explain": "Every complete sentence needs a WHO/WHAT plus a DOING word ('rang')."},
 ]
 
 
@@ -568,6 +599,25 @@ WORD_FORGE_CURRICULUM_BANK: list[dict[str, Any]] = [
     {"id": "wf_42", "tier": 3, "word": "recharged", "prefix": "re", "base": "charge", "suffix": "ed", "rule": "drop_e", "unit": "Master Rune Forge",
      "context_sentence": "Our orbital plasma turret recharged in three seconds.",
      "note": "'re-' (again) + base (drop silent 'e'!) + '-ed'."},
+    # ---- Grade 2 Foundation Bridge Forge Words (B2.1–B2.3: Base + Inflectional Suffix / Everyday Prefix) ----
+    {"id": "wf_g2_01", "tier": 1, "grade": 2, "word": "jumped", "prefix": "", "base": "jump", "suffix": "ed", "rule": "keep", "unit": "Base Shield Forge",
+     "context_sentence": "The hero jumped onto the high rooftop ledge.",
+     "note": "Past tense '-ed' locks right onto 'jump' with zero letters changed."},
+    {"id": "wf_g2_02", "tier": 1, "grade": 2, "word": "faster", "prefix": "", "base": "fast", "suffix": "er", "rule": "keep", "unit": "Base Shield Forge",
+     "context_sentence": "The blue rover sped faster across the crater.",
+     "note": "Add '-er' cleanly onto 'fast' to compare two speeds."},
+    {"id": "wf_g2_03", "tier": 1, "grade": 2, "word": "boxes", "prefix": "", "base": "box", "suffix": "es", "rule": "keep", "unit": "Base Shield Forge",
+     "context_sentence": "Three supply boxes dropped beside the beacon.",
+     "note": "Words ending in x, s, sh, or ch take '-es' to make more than one (box + es)."},
+    {"id": "wf_g2_04", "tier": 1, "grade": 2, "word": "replay", "prefix": "re", "base": "play", "suffix": "", "rule": "keep", "unit": "Base Shield Forge",
+     "context_sentence": "Watch the instant replay on the stadium screen.",
+     "note": "Prefix 're-' (again) + base word 'play' (long /a/ at the end uses 'ay')."},
+    {"id": "wf_g2_05", "tier": 1, "grade": 2, "word": "helpful", "prefix": "", "base": "help", "suffix": "ful", "rule": "keep", "unit": "Base Shield Forge",
+     "context_sentence": "The helpful drone carried spare shields to our squad.",
+     "note": "Suffix '-ful' always uses just one 'l' (help + ful)."},
+    {"id": "wf_g2_06", "tier": 1, "grade": 2, "word": "brightest", "prefix": "", "base": "bright", "suffix": "est", "rule": "keep", "unit": "Base Shield Forge",
+     "context_sentence": "The CN Tower shone with the brightest beacon in the sky.",
+     "note": "Add '-est' onto 'bright' to show the very most (superlative)!"},
 ]
 
 
@@ -647,6 +697,19 @@ HOMOPHONE_ASTEROIDS_BANK: list[dict[str, Any]] = [
      "options": ["has", "have", "having"], "answer": "has", "explain": "'Neither' means not even one — so pair it with 'has'!"},
     {"id": "ha_36", "tier": 3, "skill": "B3.2_grammar", "sentence": "She had already ___ three chapters before dinner started.",
      "options": ["written", "wrote", "writed"], "answer": "written", "explain": "Right after 'had', lock in 'written' ('had written')!"},
+    # ---- Grade 2 Foundation Bridge Items (B3.2: 'to be' was/were/is/are, pronouns, -er/-est comparisons & everyday homophones) ----
+    {"id": "ha_g2_01", "tier": 1, "grade": 2, "skill": "G2_B3.2_core_grammar", "sentence": "The two robots ___ waiting right outside Union Station.",
+     "options": ["were", "was", "is"], "answer": "were", "explain": "More than one ('two robots') takes 'were' in the past!"},
+    {"id": "ha_g2_02", "tier": 1, "grade": 2, "skill": "G2_B3.2_core_grammar", "sentence": "My jetpack ___ much faster than the scout drone!",
+     "options": ["is", "are", "were"], "answer": "is", "explain": "One jetpack right now pairs with 'is'!"},
+    {"id": "ha_g2_03", "tier": 1, "grade": 2, "skill": "G2_B3.2_core_grammar", "sentence": "The CN Tower is the ___ tower in the whole city.",
+     "options": ["tallest", "taller", "tall"], "answer": "tallest", "explain": "Comparing against the WHOLE city uses '-est' ('tallest')!"},
+    {"id": "ha_g2_04", "tier": 1, "grade": 2, "skill": "G2_B3.2_core_grammar", "sentence": "Sam dropped his shield, so ___ raced back to grab it.",
+     "options": ["he", "him", "his"], "answer": "he", "explain": "'he' is the subject doing the action ('he raced')!"},
+    {"id": "ha_g2_05", "tier": 1, "grade": 2, "skill": "B2.4_vocabulary", "sentence": "Our team ___ the championship match by a single point!",
+     "options": ["won", "one", "want"], "answer": "won", "explain": "'won' means victory; 'one' is the number 1!"},
+    {"id": "ha_g2_06", "tier": 1, "grade": 2, "skill": "B2.4_vocabulary", "sentence": "Can you ___ the glowing spaceship hovering above the clouds?",
+     "options": ["see", "sea", "saw"], "answer": "see", "explain": "'see' means to look with your eyes; 'sea' is the ocean!"},
 ]
 
 
@@ -1026,6 +1089,33 @@ CLUE_DETECTIVE_BANK: list[dict[str, Any]] = [
                  {"label": "Onomatopoeia", "ok": False, "why": "It creates a visual comparison using 'like', not a sound effect."}],
      "verdict_starter": "That sentence is a simile because", "required_word": "because",
      "explain": "'gleamed like a silver needle' uses 'like' to compare the tower spire to a needle!"},
+    # ---- Grade 2 Foundation Bridge Cases (C1.3 Chronological Sequence & C3.2 Simple 1-Step Inference) ----
+    {"id": "cd_g2_01", "tier": 1, "grade": 2, "skill": "G2_C1_3_sequence_infer", "case_title": "Case #101: The Wet Pawprints",
+     "question": "How do we know the dog just came in from the rain?",
+     "sentences": [
+         "Max shook drops of rainwater off his fur and left muddy pawprints across the hallway rug.",
+         "His red food bowl sat cleanly beside the kitchen door.",
+         "A yellow tennis ball rested inside his basket.",
+         "The living room clock ticked quietly on the shelf.",
+     ], "clue_index": 0,
+     "choices": [{"label": "Rainwater on his fur & muddy pawprints", "ok": True},
+                 {"label": "His food bowl was by the door", "ok": False, "why": "A clean food bowl doesn't show he was out in the rain!"},
+                 {"label": "His tennis ball was in the basket", "ok": False, "why": "Look for the clue that proves he is wet right now!"}],
+     "verdict_starter": "I know Max was in the rain because", "required_word": "because",
+     "explain": "Shaking off rainwater and leaving muddy pawprints directly tells us he was outside in the rain!"},
+    {"id": "cd_g2_02", "tier": 1, "grade": 2, "skill": "G2_C1_3_sequence_infer", "case_title": "Case #102: First, Next, Then",
+     "question": "Highlight the clue showing what the robot builder did FIRST!",
+     "sentences": [
+         "Finally, she tested the shiny arm in the backyard.",
+         "First, Nina sketched her robot's blueprint on a big sheet of graph paper.",
+         "Next, she bolted the silver gears together with a wrench.",
+         "Then she plugged in the bright green battery pack.",
+     ], "clue_index": 1,
+     "choices": [{"label": "She sketched the robot blueprint first", "ok": True},
+                 {"label": "She bolted the silver gears first", "ok": False, "why": "Notice the sequence word 'Next' — gears came second!"},
+                 {"label": "She plugged in the battery first", "ok": False, "why": "'Then' shows the battery came after the gears!"}],
+     "verdict_starter": "Nina did that step first because", "required_word": "because",
+     "explain": "Order words like 'First', 'Next', 'Then', and 'Finally' show the exact sequence of events!"},
 ]
 
 
@@ -1146,6 +1236,7 @@ def _default_skill_arcade() -> dict[str, Any]:
         "seen_ids": {},
         "games": {},
         "micro_skills": {},
+        "prereq_gaps": {},
         "trouble_words": {},
         "key_errors": {},
         "recent_runs": [],
@@ -1163,6 +1254,7 @@ def ensure_skill_arcade(rec: dict[str, Any]) -> dict[str, Any]:
     sa.setdefault("streak_days", 0)
     sa.setdefault("last_played_date", "")
     sa.setdefault("seen_ids", {})
+    sa.setdefault("prereq_gaps", {})
     sa.setdefault("games", {})
     sa.setdefault("micro_skills", {})
     sa.setdefault("trouble_words", {})
@@ -1189,12 +1281,34 @@ def _ensure_micro_entry(sa: dict[str, Any], sub_id: str) -> dict[str, Any]:
     return ms
 
 
+def _game_prereq_gaps(sa: dict[str, Any], game_id: str) -> list[dict[str, Any]]:
+    """Returns active previous-grade prerequisite gaps belonging to `game_id`."""
+    pg = sa.get("prereq_gaps") or {}
+    out = []
+    for sub_id, info in pg.items():
+        if not isinstance(info, dict) or int(info.get("misses") or 0) <= 0:
+            continue
+        if info.get("game") == game_id or (MICRO_SKILL_CATALOG.get(sub_id) or {}).get("game") == game_id:
+            out.append({"subskill": sub_id, **info})
+    return out
+
+
 def _game_zpd(rec: dict[str, Any], sa: dict[str, Any], game_id: str) -> float:
+    """Grade-Minus-One Adaptive Entry ZPD:
+    - Starts uncalibrated games at Grade − 1 (Tier 1 / Grade 2 Bridge for Gr. 2–3; Tier 2 / Grade 3 for Gr. 4+)
+    - Holds gently in Foundation Bridge while active previous-grade gaps exist for this game
+    - Scales rapidly up to enrolled grade once prior-grade foundations prove solid!
+    """
+    enrolled_grade = max(1, min(12, int(rec.get("grade") or 3)))
     gs = (sa.get("games") or {}).get(game_id) or {}
+    active_gaps = _game_prereq_gaps(sa, game_id)
     if "zpd" in gs:
-        return max(1.0, min(3.0, float(gs["zpd"])))
-    default_zpd = 1.75 if int(rec.get("grade") or 3) >= 4 else 1.25
-    return default_zpd
+        z = max(1.0, min(3.0, float(gs["zpd"])))
+        if active_gaps and enrolled_grade <= 3:
+            return min(z, 1.35)
+        return z
+    # Grade-Minus-One starting tier: Grade 2/3 -> 1.0 (Grade 2 Foundation Bridge); Grade 4+ -> 1.75 (Grade 3 Bridge)
+    return 1.75 if enrolled_grade >= 4 else 1.0
 
 
 def ingest_studio_session_signals(rec: dict[str, Any], wchecks: list[dict[str, Any]]) -> dict[str, int]:
@@ -1308,6 +1422,10 @@ def _adaptive_pick_fresh(
     now_ts = time.time()
     zpd = _game_zpd(rec, sa, game_id)
     target_tier = max(1.0, min(3.0, zpd))
+    enrolled_grade = max(1, min(12, int(rec.get("grade") or 3)))
+    gs = (sa.get("games") or {}).get(game_id) or {}
+    is_calibration = int(gs.get("runs") or 0) == 0
+    prereq_gaps = sa.get("prereq_gaps") or {}
     trouble_words = sa.get("trouble_words") or {}
     key_errors = sa.get("key_errors") or {}
 
@@ -1319,10 +1437,19 @@ def _adaptive_pick_fresh(
         sub = _item_subskill(game_id, it)
         it["subskill"] = sub
         tier = float(it.get("tier") or 2)
+        item_grade = int(it.get("grade") or (2 if tier <= 1.0 else (3 if tier <= 2.0 else 4)))
         # ZPD bell curve: strongly prefer items near current ZPD tier
         tier_fit = max(0.0, 1.35 - abs(tier - target_tier) * 0.75)
         sub_need = _subskill_need_weight(sa, rc, sub, now_ts)
         bonus = 0.0
+        # Grade-Minus-One Diagnostic Priority: start first calibration or open prior-grade gaps at Grade − 1!
+        gap_entry = prereq_gaps.get(sub)
+        start_g = max(1, enrolled_grade - 1)
+        if isinstance(gap_entry, dict) and int(gap_entry.get("misses") or 0) > 0:
+            if item_grade < enrolled_grade or tier <= 1.0:
+                bonus += 2.6 if it.get("grade") == start_g else 2.0
+        elif is_calibration and item_grade == start_g:
+            bonus += 1.65 if it.get("grade") == start_g else 1.05
         if game_id == "homophone_asteroids":
             ans = str(it.get("answer") or "").lower()
             opts = [str(o).lower() for o in (it.get("options") or [])]
@@ -1536,6 +1663,11 @@ def parent_summary(rec: dict[str, Any]) -> dict[str, Any]:
         "avg_accuracy": round(100.0 * sa["total_correct"] / max(1, sa["total_attempts"])) if sa["total_attempts"] else 0,
         "streak_days": int(sa.get("streak_days") or 0),
         "studio_flags": active_studio_flags,
+        "prereq_gaps": [
+            {"subskill": k, **v}
+            for k, v in (sa.get("prereq_gaps") or {}).items()
+            if isinstance(v, dict) and int(v.get("misses") or 0) > 0
+        ],
         "trouble_words": list((sa.get("trouble_words") or {}).keys())[:10],
         "games": games_out,
         "recent_runs": list(reversed((sa.get("recent_runs") or [])[-12:])),
@@ -2060,7 +2192,10 @@ def generate_game_pack(
         _shuffle_pack_choices(game_id, r_list)
 
     zpd = _game_zpd(rec, sa, game_id)
+    enrolled_grade = max(1, min(12, int(rec.get("grade") or 3)))
+    start_grade = max(1, enrolled_grade - 1)
     gs = (sa.get("games") or {}).get(game_id) or {}
+    active_gaps = _game_prereq_gaps(sa, game_id)
     best_wpm = int(gs.get("best_wpm") or 0)
     target_wpm = max(14, min(55, best_wpm if best_wpm > 0 else int(round(12 + zpd * 6))))
     kid_meta = {k: v for k, v in meta.items() if k not in ("parent_title", "skills")}
@@ -2072,6 +2207,10 @@ def generate_game_pack(
         "adaptive": {
             "zpd": round(zpd, 2),
             "start_tier": max(1, min(3, int(round(zpd)))),
+            "enrolled_grade": enrolled_grade,
+            "start_grade": start_grade,
+            "is_calibration": int(gs.get("runs") or 0) == 0,
+            "has_prereq_gaps": bool(active_gaps),
             "target_wpm": target_wpm,
         },
         "reserve_by_tier": reserves,
@@ -2311,6 +2450,7 @@ def record_game_completion(payload: dict[str, Any], *, sandbox: bool = False) ->
     char_errors = payload.get("char_errors") or {}
     word_outcomes = payload.get("word_outcomes") or []
     played_ids = [str(x).strip() for x in (payload.get("played_ids") or []) if str(x).strip()]
+    prereq_outcomes = payload.get("prereq_outcomes") or []
     peak_tier = max(1, min(3, int(payload.get("peak_tier") or 1)))
 
     rec, sa = _active_rec(sandbox=sandbox)
@@ -2384,12 +2524,82 @@ def record_game_completion(payload: dict[str, Any], *, sandbox: bool = False) ->
         sa["last_played_date"] = local_today_str
 
     stars = 3 if (accuracy >= 90 and (production_passed or game_id in ("sentence_surgery", "sentence_stretch", "typing_arena"))) else (2 if accuracy >= 75 else (1 if accuracy >= 65 else 0))
+    enrolled_grade = max(1, min(12, int(rec.get("grade") or 3)))
+    prereq_grade = max(1, enrolled_grade - 1)
+    gs_existing = (sa.get("games") or {}).get(game_id) or {}
+    was_calibration = int(gs_existing.get("runs") or 0) == 0
+
+    # Grade-Minus-One Diagnostic Tracking:
+    # Identify any prior-grade misses to repair BEFORE scaling up; fast-track upward when prior-grade items are solid!
+    pg_map = sa.setdefault("prereq_gaps", {})
+    prereq_misses_this_run = 0
+    prereq_hits_this_run = 0
+    g2_skill_map = {
+        "ss_frag_core": "G2_B3.1_sentence_types",
+        "ss_runon": "G2_B3.1_sentence_types",
+        "ss_mech_caps": "G2_B3.3_caps_lists",
+        "wf_keep_roots": "G2_B2.1_2_phonics",
+        "wf_double": "G2_B2.3_inflections",
+        "wf_drop_e": "G2_B2.3_inflections",
+        "wf_y_to_i": "G2_B2.3_inflections",
+        "ha_verb": "G2_B3.2_core_grammar",
+        "ha_homophone": "G2_B2.1_2_phonics",
+        "st_compound": "G2_B3.1_sentence_types",
+        "cd_inference": "G2_C1_3_sequence_infer",
+    }
+    for po in prereq_outcomes:
+        if not isinstance(po, dict):
+            continue
+        sub_id = str(po.get("subskill") or "")
+        if not sub_id:
+            continue
+        ok_po = bool(po.get("ok"))
+        ont_g2 = str(po.get("skill") or "")
+        if not ont_g2.startswith("G2_"):
+            ont_g2 = g2_skill_map.get(sub_id, "")
+        meta_sub = MICRO_SKILL_CATALOG.get(sub_id) or {}
+        if not ok_po:
+            prereq_misses_this_run += 1
+            cur_g = pg_map.get(sub_id) or {
+                "game": game_id,
+                "ontario": ont_g2 or meta_sub.get("ontario", ""),
+                "label": meta_sub.get("parent_label") or sub_id,
+                "grade": prereq_grade,
+                "misses": 0,
+            }
+            cur_g["misses"] = min(5, int(cur_g.get("misses") or 0) + 1)
+            cur_g["updated"] = today
+            pg_map[sub_id] = cur_g
+            # Flag Grade 2 expectation cleanly on report card if not yet Solid
+            if ont_g2 and ont_g2 in rc["skills"] and int(rc["skills"][ont_g2].get("level") or 0) < 3:
+                rc["skills"][ont_g2]["level"] = 1 if cur_g["misses"] >= 2 else max(1, int(rc["skills"][ont_g2].get("level") or 1))
+                rc["skills"][ont_g2]["evidence"] = f"Flagged during Grade {prereq_grade} check in {meta['title']}"
+                rc["skills"][ont_g2]["updated"] = today
+        else:
+            prereq_hits_this_run += 1
+            if sub_id in pg_map:
+                pg_map[sub_id]["misses"] = max(0, int(pg_map[sub_id].get("misses") or 0) - 1)
+                if pg_map[sub_id]["misses"] <= 0:
+                    del pg_map[sub_id]
+            if ont_g2 and ont_g2 in rc["skills"] and int(rc["skills"][ont_g2].get("level") or 0) < 3 and prereq_misses_this_run == 0:
+                rc["skills"][ont_g2]["level"] = 3
+                rc["skills"][ont_g2]["evidence"] = f"Verified solid in {meta['title']} Grade {prereq_grade} check"
+                rc["skills"][ont_g2]["updated"] = today
+
+    remaining_game_gaps = _game_prereq_gaps(sa, game_id)
     old_zpd = _game_zpd(rec, sa, game_id)
     old_sector = int(round(old_zpd))
-    if accuracy >= 88:
-        new_zpd = min(3.0, max(old_zpd + 0.35, float(peak_tier) - 0.15))
+    if prereq_misses_this_run > 0 or remaining_game_gaps:
+        # Hold gently in Foundation Bridge until prior-grade gaps are repaired (zero frustration!)
+        new_zpd = min(1.35, max(1.0, old_zpd - (0.15 if prereq_misses_this_run >= 2 else 0.0)))
+    elif was_calibration and accuracy >= 85:
+        # Fast switch-up from Grade − 1 straight to enrolled grade level on strong calibration!
+        target_enrolled_zpd = 2.65 if enrolled_grade >= 4 else (2.05 if enrolled_grade == 3 else 1.55)
+        new_zpd = min(3.0, max(old_zpd + 0.85, target_enrolled_zpd, float(peak_tier)))
+    elif accuracy >= 88:
+        new_zpd = min(3.0, max(old_zpd + 0.45, float(peak_tier) - 0.10))
     elif accuracy >= 75:
-        new_zpd = min(3.0, old_zpd + 0.15)
+        new_zpd = min(3.0, old_zpd + 0.20)
     elif accuracy >= 65:
         new_zpd = max(1.0, old_zpd - 0.05)
     else:

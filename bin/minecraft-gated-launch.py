@@ -101,9 +101,25 @@ def main() -> None:
     override_on = arcade.is_parent_override_active(arc)
 
     if not first_time_setup and enabled and gate_on and not override_on and avail < 1.0:
+        st = arcade.client_status(rec)
+        earned_s = int(round(float(st.get("earned_towards_bucket_seconds") or 0.0)))
+        to_go_s = int(round(float(st.get("seconds_to_next_bucket") or 0.0)))
+        bucket_m = int(st.get("bucket_minutes") or st.get("reward_game_minutes") or 30)
+        e_min, e_sec = divmod(earned_s, 60)
+        g_min, g_sec = divmod(to_go_s, 60)
+        if earned_s > 0:
+            msg = (
+                f"You've earned {e_min}:{e_sec:02d} / {bucket_m}:00 so far! "
+                f"Minecraft plays in {bucket_m}-minute buckets — earn {g_min}:{g_sec:02d} more in Gemini Tutor to unlock your {bucket_m}m session!"
+            )
+        else:
+            msg = (
+                f"0:00 / {bucket_m}:00 earned so far. Opening Gemini Tutor so you can watch your Minecraft minutes count up "
+                f"(playable in {bucket_m}-minute buckets)!"
+            )
         arcade._desktop_notify(
-            "⛏️ Earn Minecraft Time in Gemini Tutor!",
-            "You have 0:00 of game time banked. Opening Gemini Tutor so you can earn 2 min of gaming per 1 min of solid writing!",
+            "⛏️ Earn Your Next Minecraft Bucket!",
+            msg,
             urgent=False,
         )
         _ensure_tutor_server(open_ui=True)

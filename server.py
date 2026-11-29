@@ -228,7 +228,7 @@ def parent_data():
         "learner": rec,
         "guardian": guardian.parent_report(),
         "quota": QUOTA.status_dict(),
-        "report_card": format_report_for_ui(rc),
+        "report_card": format_report_for_ui(rc, enrolled_grade=rec.get("grade", 3), rec=rec),
         "spelling_deck": deck_summary(rec),
         "skill_arcade": skill_games.parent_summary(rec),
         "projects": list_projects(),
@@ -424,7 +424,13 @@ async def arcade_start(body: Optional[ArcadeStartIn] = None, sandbox: int = 0):
     if not st.get("enabled"):
         raise HTTPException(403, "Video game rewards are turned off on the Parent page.")
     if st.get("game_seconds_available", 0) < 1.0 and not st.get("parent_override_active"):
-        raise HTTPException(403, "No game time unlocked yet—keep writing to earn points!")
+        earned_s = int(round(float(st.get("earned_towards_bucket_seconds") or 0.0)))
+        bucket_m = int(st.get("bucket_minutes") or st.get("reward_game_minutes") or 30)
+        e_m, e_s = divmod(earned_s, 60)
+        raise HTTPException(
+            403,
+            f"You've earned {e_m}:{e_s:02d} / {bucket_m}:00 so far — game time unlocks to play in {bucket_m}-minute buckets!",
+        )
 
     if req_game in ("minecraft", "minecraft_java", "minecraft_bedrock"):
         if not arcade.is_minecraft_installed():
@@ -507,6 +513,7 @@ class SkillCompleteIn(BaseModel):
     char_errors: dict = {}
     word_outcomes: list[dict] = []
     played_ids: list[str] = []
+    prereq_outcomes: list[dict] = []
     peak_tier: int = 1
     sandbox: int = 0
 

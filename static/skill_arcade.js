@@ -474,10 +474,14 @@ function setHud({ visible = false, step = 1, total = 6, score = 0, combo = 0, se
   }
 }
 
-// Live Mid-Round ZPD Director: escalates on 2-hit streaks, scaffolds down on 2-miss stumbles,
-// aligns EVERY upcoming item to the active ZPD tier, and tracks exact `playedIds` for `seen_ids` reconciliation!
+// Live Mid-Round ZPD Director (Grade-Minus-One Adaptive Calibration):
+// - Starts at Grade − 1; fast-tracks rapidly on 2 clean hits when prior-grade foundations are solid!
+// - Holds gently at Tier 1 on any prior-grade prerequisite miss (zero frustration!) & reports gaps to backend.
 function createZpdDirector(pack) {
   const startTier = Math.max(1, Math.min(3, Number(pack.adaptive?.start_tier) || 1));
+  const enrolledGrade = Number(pack.adaptive?.enrolled_grade) || 3;
+  const isCalibration = !!pack.adaptive?.is_calibration;
+  const hasPrereqGaps = !!pack.adaptive?.has_prereq_gaps;
   const reserves = {
     1: (pack.reserve_by_tier?.["1"] || []).slice(),
     2: (pack.reserve_by_tier?.["2"] || []).slice(),
@@ -486,10 +490,12 @@ function createZpdDirector(pack) {
   const usedIds = new Set((pack.items || []).map((x) => x.id));
   const playedIds = [];
   const subskillHits = {};
+  const prereqOutcomes = [];
   let tier = startTier;
   let peakTier = startTier;
   let hitStreak = 0;
   let missStreak = 0;
+  let prereqMissedThisRound = false;
   App.sector = tier;
   App.overclock = false;
 
@@ -508,11 +514,12 @@ function createZpdDirector(pack) {
     }
   }
 
-  return {
+  const director = {
     get tier() { return tier; },
     get peakTier() { return peakTier; },
     get subskillHits() { return subskillHits; },
     get playedIds() { return playedIds; },
+    get prereqOutcomes() { return prereqOutcomes; },
     record(item, cleanFirstTry, nextIdx = -1, itemsArr = null) {
       if (item?.id && !playedIds.includes(item.id)) {
         playedIds.push(item.id);
@@ -523,10 +530,25 @@ function createZpdDirector(pack) {
         subskillHits[sub].total += 1;
         if (cleanFirstTry) subskillHits[sub].correct += 1;
       }
+      const itemTier = Number(item?.tier) || 2;
+      const itemGrade = Number(item?.grade) || (itemTier <= 1 ? 2 : (itemTier === 2 ? 3 : 4));
+      const isPrereqItem = itemGrade < enrolledGrade || (itemTier === 1 && enrolledGrade >= 3);
+      if (isPrereqItem) {
+        prereqOutcomes.push({
+          id: item?.id || "",
+          skill: item?.skill || "",
+          subskill: sub || "",
+          grade: itemGrade,
+          ok: !!cleanFirstTry,
+        });
+        if (!cleanFirstTry) prereqMissedThisRound = true;
+      }
       if (cleanFirstTry) {
         hitStreak += 1;
         missStreak = 0;
-        if (hitStreak >= 2 && tier < 3) {
+        // Fast switch-up when prior-grade items are clean (2 hits in a row); hold at Tier 1 if a prior-grade gap was just exposed!
+        const blockedByPrereq = (tier === 1) && (prereqMissedThisRound || hasPrereqGaps) && hitStreak < 3;
+        if (hitStreak >= 2 && tier < 3 && !blockedByPrereq) {
           tier += 1;
           peakTier = Math.max(peakTier, tier);
           hitStreak = 0;
@@ -536,13 +558,14 @@ function createZpdDirector(pack) {
           if (tp) {
             tp.textContent = `⚡ OVERCLOCK S${tier}`;
             tp.classList.add("overclock");
-            FX.floatEl(tp, `⚡ SECTOR ${tier} UNLOCKED!`, "#facc15");
+            FX.floatEl(tp, isCalibration && tier === 2 ? `⚡ GRADE READY · SECTOR ${tier}!` : `⚡ SECTOR ${tier} UNLOCKED!`, "#facc15");
           }
         }
       } else {
         missStreak += 1;
         hitStreak = 0;
-        if (missStreak >= 2 && tier > 1) {
+        // Immediately drop back gently on a prior-grade miss or 2 regular misses so the player never feels stuck!
+        if ((missStreak >= 2 || (isPrereqItem && tier > 1)) && tier > 1) {
           tier -= 1;
           missStreak = 0;
           App.sector = tier;
@@ -558,6 +581,8 @@ function createZpdDirector(pack) {
       swapUpcomingIfBetter(itemsArr, nextIdx, tier);
     },
   };
+  App._activeZpdDirector = director;
+  return director;
 }
 
 function addPoints(base, el = null, color = "#38bdf8") {
@@ -588,13 +613,23 @@ function renderBankPill(arc) {
     pill.hidden = true;
     return;
   }
-  const availMin = Math.floor((Number(arc.game_seconds_available) || 0) / 60);
-  const chunkMin = Math.floor((Number(arc.committed_work_seconds) || 0) / 60);
-  const mpp = Number(arc.minutes_per_point) || 15;
+  const fmtMMSS = (sec) => {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  };
+  const avail = Number(arc.game_seconds_available) || 0;
+  const earned = Number(arc.earned_towards_bucket_seconds) || 0;
+  const bucketMin = Number(arc.bucket_minutes || arc.reward_game_minutes) || 30;
+  const icon = arc.minecraft_installed ? "⛏️" : "🎮";
   pill.hidden = false;
-  pill.textContent = arc.parent_override_active
-    ? `🔓 Free Play · ${chunkMin}/${mpp}m`
-    : (availMin > 0 ? `🎮 ${availMin}m ready · ${chunkMin}/${mpp}m` : `⭐ ${chunkMin}/${mpp}m toward game time`);
+  if (arc.parent_override_active) {
+    pill.textContent = `🔓 Free Play · ${icon} ${fmtMMSS(earned)}/${bucketMin}m`;
+  } else if (avail >= 1) {
+    pill.textContent = `${icon} ${fmtMMSS(avail)} ready${earned >= 1 ? ` · +${fmtMMSS(earned)}/${bucketMin}m` : ""}`;
+  } else {
+    pill.textContent = `${icon} ${fmtMMSS(earned)} / ${bucketMin}m (plays at ${bucketMin}m)`;
+  }
+  pill.title = `Raw game time counts up every round! Playable in ${bucketMin}-minute buckets.`;
 }
 
 // --------------------------------------------------------------------------- Hub Loading & Rendering
@@ -741,6 +776,7 @@ async function finishGame(result) {
     char_errors: result.char_errors || {},
     word_outcomes: result.word_outcomes || [],
     played_ids: result.played_ids || [],
+    prereq_outcomes: result.prereq_outcomes || App._activeZpdDirector?.prereqOutcomes || [],
     peak_tier: result.peak_tier || App.sector || 1,
     sandbox: IS_SANDBOX ? 1 : 0,
   };

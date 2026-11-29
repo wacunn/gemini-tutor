@@ -1,28 +1,35 @@
 # Skill targets (sourced)
 
-Source: *The Ontario Curriculum, Grades 1–8: Language, 2023*, pulled verbatim from the Ministry's
-Curriculum and Resources site (dcp.edu.gov.on.ca) — full text in `ontario_language_g3_g4.md` —
+Source: *The Ontario Curriculum, Grades 1–8: Language, 2023*, pulled from the Ministry's
+Curriculum and Resources site (dcp.edu.gov.on.ca) — full text in `ontario_language_g2.md` and `ontario_language_g3_g4.md` —
 and the Ministry's *Language Foundations Continuum for Reading and Writing, K–Grade 4* (2026).
+Adaptive diagnostic testing starts at **Grade − 1** (e.g., Grade 2 foundations for a Grade 3 learner),
+scales up rapidly when prior-grade foundations are solid, and identifies/repairs specific prior-grade gaps
+before escalating so the learner never hits a frustrating wall.
 Quotes are exact; the "looks like in a session" notes are ours.
 
 ## Sentences — B3.1 Syntax and Sentence Structure
+- **Grade 2 (Prerequisite Bridge):** "identify and construct declarative, imperative, interrogative, and exclamatory sentences, including compound sentences"
 - **Grade 3:** "identify and construct various sentence types and forms, including simple sentences, compound sentences,
   and complex sentences containing adverbial clauses"
 - **Grade 4:** "…simple and compound sentences formed with prepositional phrases and/or independent and dependent clauses"
-- Looks like in a session: (1) complete simple sentences (a who + a doing, a complete thought; no fragments),
+- Looks like in a session: (0) Grade 2 sentence types (`. ! ?`, statements, questions, commands, exclamations), (1) complete simple sentences (a who + a doing, a complete thought; no fragments),
   (2) no run-ons, (3) compound sentences with *and / but / so / or*, (4) complex sentences with *when / because / if / after / before / while*.
   Parent reports he loses points on complete sentences — that's the first rung.
 
 ## Conventions — B3.3 Capitalization and Punctuation
+- **Grade 2 (Prerequisite Bridge):** "…capital letters for proper nouns, commas to separate items in lists, apostrophes for possessives, and quotation marks for direct speech"
 - **Grade 3:** "…including the use of capital letters in dialogue and for words in titles, commas and quotation marks to mark direct speech
   and direct quotations from texts within sentences, and apostrophes to indicate contractions"
 - **Grade 4:** "…capital letters for proper adjectives, commas to set off nouns of direct address, and quotation marks to indicate the title of a short work"
-- Looks like: capital at the start, end punctuation, capitals in titles, quotation marks + commas for dialogue, apostrophes in contractions.
+- Looks like: capital at the start + proper nouns, end punctuation (`. ! ?`), commas in lists, apostrophes in possessives & contractions, capitals in titles, quotation marks + commas for dialogue.
 
 ## Grammar — B3.2
+- **Grade 2 (Prerequisite Bridge):** "abstract and collective nouns, personal pronouns, forms of the verb 'to be' (`am/is/are/was/were`), comparative and superlative adjectives (`-er/-est`), conjunctions, and recognition of the words that adverbs modify"
 - **Grade 3:** "possessive nouns, linking verbs and the progressive tense, interrogative adjectives and adverbs, and prepositions and interjections"
 
-## Spelling — B2.1–B2.3 (Grade 3), B2.1 (Grade 4)
+## Spelling — B2.1–B2.3 (Grades 2–3), B2.1 (Grade 4)
+- **Gr 2 B2.1–B2.3 (Prerequisite Bridge):** phonemic blending/segmentation for regular 1- and 2-syllable words (short/long vowels, blends, digraphs, r-controlled), silent-e, FLSZ (`-ff/-ll/-ss/-zz`), `-ck`, positional vowel teams (`ai/ay`, `oi/oy`, `ou/ow`, `ee/ea`, `oa/ow`), and everyday base + affix words (`-s/-es`, `-ed`, `-ing`, `-er/-est`, `un-`, `re-`).
 - **Gr 3 B2.1:** "…phonemic segmentation to spell phonetically regular monosyllabic and multisyllabic words"
 - **Gr 3 B2.2:** "use consolidated orthographic knowledge, including position-based tendencies, to make a spelling choice…"
 - **Gr 3 B2.3:** "use developing knowledge of the meanings of words and morphemes (i.e., bases, prefixes, and suffixes) to read and spell words"
