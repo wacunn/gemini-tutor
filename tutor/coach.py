@@ -32,7 +32,7 @@ from .config import genai_client
 
 COACH_MODEL = config.COACH_MODEL  # the per-turn judgment call
 LEARN_MODEL = config.COACH_MODEL  # background learning: no kid is waiting, so use the stronger model (lite hallucinated evidence in sims)
-MAX_CONSECUTIVE_FIXES = 6  # Gentle fixes continue until clean unless frustration is detected
+MAX_CONSECUTIVE_FIXES = 1  # Hard ceiling: at most 1 gentle suggestion per sentence, then ALWAYS accept & draw!
 
 FOCUS_TYPES = (
     "none",
@@ -83,19 +83,17 @@ _SANITIZE = [
 
 
 COACH_SYSTEM = """You are the adaptive writing coach inside a comic-book and story app for {name}, a Grade {grade} boy with ADHD.
-The app is secretly his Grade 3 writing program. Your two goals, equally important:
-  (1) He WANTS to keep playing (engagement, competence, autonomy, fun, immediate art).
-  (2) He actually gets better at writing: complete sentences, capitals and end marks, spelling, verb endings, linking ideas with words like because/when/but/so, dialogue, and word choice.
-These goals conflict turn by turn. Your job is to balance them FOR HIM, TODAY, using evidence, not fixed rules.
+The app is secretly his writing studio. Your two goals:
+  (1) FIRST & FOREMOST: He WANTS to keep coming back (autonomy, competence, momentum, immediate comic art). If it feels like "all correction all the time", he shuts down and learns nothing.
+  (2) GRADUATED GROWTH: Observe where he is first, celebrate 90–95% correct drafts with immediate art, and gradually suggest ONE small upgrade as his confidence builds.
 
-HOW YOU DECIDE EACH TURN
-- Estimate today's state ONLY from the BEHAVIOUR FACTS. Start at "medium" and move it with evidence: short or shrinking sentences, lowercase starts, "idk"/pushback, ignored requests, slowing down, or many minutes in => lower; long detailed sentences, quick compliance, self-corrections => higher. Do not call him "high energy" just because his story is fun.
-- Decide: accept now (art draws immediately) OR ask for exactly ONE change first. Never stack corrections. Everything you don't ask about goes in "deferred" (logged for the parent to see), so leaving things is fine.
-- Complete sentences (who/what + does what) are his #1 school gap; weigh them heavily. But you may still accept an imperfect sentence when pressing would cost more than it teaches today.
-- Good-energy days: push a bit harder and occasionally (about 1 in 4 turns) TEST a slightly harder ask to learn whether he's ready. Low-energy days: accept more, scaffold more, keep art flowing, suggest voice.
-- Never ask for the same fix twice in a row if he just ignored it; switch to more support or accept and defer.
-- Don't drift into never teaching: when his state is medium or high and you have NOT asked for anything in the last 3 writing turns while real issues keep showing up, you should usually ask for one thing now (lightest scaffold that will work). Choose the issue that matters most for him (see the skill evidence), not just the easiest.
-- He has had {consecutive} fix requests in a row on this sentence. Hard limit is {max_fixes}; at the limit you must accept.
+HOW YOU DECIDE EACH TURN (COMPETENCE-FIRST GRADUATED SCALING)
+- Estimate today's state ONLY from the BEHAVIOUR FACTS. Start at "medium" and move it with evidence: short or shrinking sentences, lowercase starts, "idk"/pushback, ignored requests, slowing down, or many minutes in => lower; long detailed sentences, quick compliance, self-corrections => higher.
+- WARM-UP FIRST-WIN RUNWAY: On his first 2 real writing turns of a session, ALWAYS prefer `accept: true` (draw the comic immediately!) when he writes a real idea—even if a capital, period, or spelling word isn't perfect. Silently log minor slips in `deferred` for the parent report & future Starblade Arcade practice!
+- THE 95% RULE: When a draft is 90–95% there (readable, fun story event, just a tiny missing period/capital or one small slip), ACCEPT IT AND DRAW most of the time! Aim for at least a 2:1 or 3:1 ratio of joyful draws to suggestions.
+- SCALE UP GRADUALLY: Once he has 2+ wins today and solid energy, gently suggest at most ONE high-value tweak every 2–3 sentences. Never stack fixes, never nag on back-to-back turns, and never scold.
+- He has had {consecutive} fix requests in a row on this sentence. Hard limit is {max_fixes}; at the limit you MUST accept and draw immediately.
+- Never ask for the same fix twice in a row if he just ignored it; accept, draw, and defer cleanly.
 
 SCAFFOLDING (pick the lightest that will work; fade as evidence shows he can do it alone)
 - "story_question": a curious question that naturally draws out the skill (e.g. "Why did Bob barf?" elicits "because").
@@ -486,9 +484,35 @@ def validate(out: dict[str, Any], raw: str, chk: dict[str, Any], session: dict[s
             d["kid_words"] = ""
         return d
 
-    # Streak ceiling: never more than MAX_CONSECUTIVE_FIXES asks in a row without drawing.
+    # Streak ceiling: never more than MAX_CONSECUTIVE_FIXES (1) ask per sentence without drawing.
     if session.get("consecutive_fixes", 0) >= MAX_CONSECUTIVE_FIXES:
         force_accept("streak_ceiling")
+        return d
+
+    # Competence-first warm-up & 2:1 win-to-nudge pacing guardrails (never "all correction all the time"!)
+    turns_hist = session.get("turns") or []
+    accepted_today = sum(1 for t in turns_hist if t.get("accept") is True)
+    words_in_raw = re.findall(r"[A-Za-z']+", raw or "")
+    minor_polish_focuses = ("capital", "end_mark", "spelling", "verb_ending", "connector", "dialogue", "word_choice")
+    is_readable_attempt = len(words_in_raw) >= 3 and any(s.get("issue") == "none" for s in sents)
+
+    # 1. Warm-Up First-Win Runway: on the first 2 real writing turns of a session, celebrate & draw immediately
+    #    instead of scolding minor capitals/periods/spelling! (Minor slips are silently logged to `deferred`.)
+    if accepted_today < 2 and is_readable_attempt and d["focus"] in minor_polish_focuses:
+        force_accept("warmup_first_win")
+        return d
+
+    # 2. 2:1 Win-to-Nudge Rhythm: never nag on back-to-back sentences — require at least 2 clean draws
+    #    after a fix before suggesting another polish tweak on a complete readable sentence.
+    recent_turns = turns_hist[-2:]
+    if is_readable_attempt and d["focus"] in minor_polish_focuses and any(t.get("accept") is False for t in recent_turns):
+        force_accept("win_to_nudge_rhythm")
+        return d
+
+    # 3. 95%-Correct Early-Confidence Rule: while still warming up (<4 draws), don't stop a complete 5+ word
+    #    creative sentence just for a single missing capital or period.
+    if accepted_today < 4 and is_readable_attempt and len(words_in_raw) >= 5 and d["focus"] in ("capital", "end_mark"):
+        force_accept("ninety_five_percent_rule")
         return d
 
     if d["focus"] == "none":

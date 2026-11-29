@@ -223,37 +223,18 @@ def generate_image(
     return mid, jpg
 
 
-HANDWRITING_SYSTEM = """You read a child's stylus/finger handwriting written on 4-line primary handwriting paper:
-- SKY LINE (solid blue top line): tall letters (b, d, f, h, k, l, t) and ALL capital letters reach up toward the Sky line.
-- FENCE LINE (dashed middle line): small letters (a, c, e, i, m, n, o, r, s, u, v, w, x, z) top out around the Fence line.
-- GRASS LINE (solid green baseline): every letter sits on the Grass line.
-- WORM LINE (bottom brown descender line): tail/worm letters (g, j, p, q, y) hang their tails below the Grass line down toward the Worm line.
+HANDWRITING_SYSTEM = """You read a child's stylus/finger handwriting written on 4-line primary handwriting paper.
 
 RULES:
-1. "text": Transcribe EXACTLY the letters and words written, preserving spelling mistakes, missing letters, capitalization, and punctuation as written. Never silently fix spelling.
-2. "legible": false ONLY if you genuinely cannot tell what words were attempted at all; otherwise true.
-3. "letter_issue": Inspect physical letter formation and line placement.
-   - Set "letter_issue" to null if every letter is reasonably recognizable as the letter the child wrote (even if a word is phonetically misspelled like "smelee"—that is a spelling issue, NOT a handwriting letter-shape issue!).
-   - Set "letter_issue" ONLY when a physical letter's shape or line height makes it look like a DIFFERENT letter, backwards, or hard to read:
-     * Uncrossed 't' looking like 'l', open 'a' looking like 'u', unlooped 'e' looking like 'c', short-stem 'h' looking like 'n', 'r' looking like 'v', backwards 'b'/'d' or 'p'/'q'/'s', squished illegible letter, OR
-     * Severe line-zone confusion that alters or obscures the letter (e.g. 'p'/'g'/'y' tail floating completely above the Grass line instead of dipping to the Worm line, or 'l'/'b'/'h'/'k' shrunk below the Fence line so 'h' looks like 'n' or 'l' looks like 'i').
-   - Pick AT MOST ONE single letter (the most confusing one) so the child only has to erase and touch up ONE letter!
-   - Give approximate normalized center coordinates "x_frac" (0.0=left edge, 1.0=right edge) and "y_frac" (0.0=top edge, 1.0=bottom edge) of that single letter in the image.
-   - Phrase "line_tip" using the exact kid line names ("Sky line", "Fence line", "Grass line", "Worm line").
+1. "text": Transcribe the letters and words written as faithfully as possible, preserving real spelling mistakes (like "smelee"), capitalization, and punctuation as written. Never silently fix spelling.
+2. "legible": true whenever a human reader can reasonably tell what word(s) the child wrote — even if letters float slightly above the green Grass line, tails on g/j/p/q/y don't reach the brown Worm line, or sizing/slant is uneven (stylus writing on glass is naturally imprecise!). Set "legible": false ONLY if the strokes are genuinely unreadable scribbles where you cannot tell what word was attempted at all.
+3. "letter_issue": ALWAYS return null. Never nitpick line placement, baseline alignment, descender tails, or imperfect stylus letter shapes when the word is readable.
 
 Return strict JSON:
 {
   "text": "...",
   "legible": true,
-  "letter_issue": null | {
-    "word_written": "cal",
-    "word_intended": "cat",
-    "letter_intended": "t",
-    "looks_like": "l",
-    "x_frac": 0.45,
-    "y_frac": 0.32,
-    "line_tip": "Reach up toward the Sky line and cross your 't' right on the dashed Fence line so it doesn't look like 'l'."
-  }
+  "letter_issue": null
 }"""
 
 

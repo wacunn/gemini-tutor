@@ -2554,81 +2554,20 @@ class SessionController:
         if effective_chk and (not last or not outcome.get("kept_same_idea")):
             coach.record_first_draft_stats(model, effective_chk)
 
-        # IRONCLAD RETRY ESCALATION LAW:
-        # If we asked him to fix a word ('fase' -> 'face') and he tried on the same sentence ('fasse')
-        # OR if he edited a word in the same sentence ('fase' -> 'fasse') that is still misspelled,
-        # NEVER silently let 'fasse' slide untaught! Show the Word Card ('f + ace') + highlight 'fasse'!
-        old_toks_retry = _words(last.get("sentence") or "") if last else []
-        old_set_retry = {w.lower() for w in old_toks_retry}
-        edited_still_ms = next(
-            (m for m in (effective_chk.get("misspellings") or []) if old_set_retry and m["wrote"].lower() not in old_set_retry),
-            None,
-        )
-        if last and outcome.get("kept_same_idea") and (
-            (last.get("focus") in ("spelling", "verb_ending") and outcome.get("complied") is False)
-            or edited_still_ms is not None
+        # Competence-first rule: if he already tried fixing a word once on this sentence,
+        # NEVER trap him in a second blocking loop! Log the target word quietly to his Spelling Vault
+        # (Obsidian Forge) and let the coach accept & draw so momentum stays high.
+        if (
+            last
+            and outcome.get("kept_same_idea")
+            and last.get("focus") in ("spelling", "verb_ending")
+            and outcome.get("complied") is False
+            and not self.test_mode
         ):
-            meant_prev = str((edited_still_ms or {}).get("meant") or last.get("focus_correct") or "").strip()
-            alt_opts = list(last.get("focus_options") or ([meant_prev] if meant_prev else []))
-            ms_list = effective_chk.get("misspellings") or []
-            gf_list = effective_chk.get("grammar_fixes") or []
-            matched_ms = edited_still_ms or next((m for m in ms_list if meant_prev and m["meant"].lower() == meant_prev.lower()), None)
-            if not matched_ms and ms_list:
-                matched_ms = ms_list[0]
-            wrote_now = ""
-            target_meant = meant_prev
-            if matched_ms:
-                wrote_now = matched_ms["wrote"]
-                target_meant = matched_ms["meant"]
-            elif gf_list:
-                wrote_now = gf_list[0]["wrote"]
-                target_meant = (gf_list[0].get("options") or [meant_prev])[0]
-                alt_opts = gf_list[0].get("options") or alt_opts
-            else:
-                old_toks = _words(last.get("sentence") or "")
-                old_set = {w.lower() for w in old_toks}
-                diff_toks = [w for w in _words(raw) if w.lower() not in old_set]
-                if diff_toks and meant_prev:
-                    wrote_now = diff_toks[-1]
-            if wrote_now and target_meant and wrote_now.lower() != target_meant.lower():
-                cs["last_request"] = None
-                cs["consecutive_fixes"] = 0
-                ui_help: list[dict[str, Any]] = []
-                self.last_kid_kind = "INLINE_WORD_HELP"
-                self.draw_unlocked = False
-                self.had_revision = True
-                card = self._launch_inline_word_help(ui_help, raw, wrote_now, target_meant, alt_words=alt_opts, extra_targets=ms_list)
-                spoken = f"Good try! Here's how '{card['word']}' is spelled: {card['parts']}. Type '{card['word']}' right over '{wrote_now}' (or tap the mic button if you meant a different word)!"
-                esc_decision = {
-                    "accept": False,
-                    "focus": "spelling",
-                    "focus_word": wrote_now,
-                    "focus_correct": card["word"],
-                    "spell_rung": 5,
-                    "scaffold": "full_word_help",
-                    "kid_words": spoken,
-                    "rationale": f"He tried fixing '{last.get('focus_word')}' -> '{wrote_now}'; showing exact spelling '{card['word']}' ({card['parts']}) so he learns it instead of letting '{wrote_now}' slide.",
-                    "guardrail": "retry_show_spelling",
-                    "latency_s": decision.get("latency_s", 0.0),
-                }
-                self.last_coach = esc_decision
-                snapshot = {**cs, "turns": list(cs.get("turns") or [])}
-                threading.Thread(
-                    target=blackboard.background_coach_update,
-                    args=(self.rec, self.blackboard, snapshot, raw, how, effective_chk, sig, esc_decision, self.test_mode),
-                    daemon=True,
-                ).start()
-                return (
-                    "fix",
-                    {
-                        "kind": "INLINE_WORD_HELP",
-                        "ui": ui_help,
-                        "spoken_fallback": spoken,
-                        "directive": f'Say warmly in 1-2 short sentences (do NOT say wrong): "{spoken}"',
-                        "coach": esc_decision,
-                    },
-                    effective_chk,
-                )
+            meant_q = str(last.get("focus_correct") or "").strip()
+            if len(meant_q) >= 3:
+                spelling_srs.record_retrieval_result(self.rec, meant_q, correct_first_try=False)
+                save_learner(self.rec)
 
         self._cached_beat = beat
         if beat.get("book_title"):
@@ -3090,42 +3029,8 @@ class SessionController:
                     "directive": f'Say warmly in 1-2 short sentences: "{sp_line}"',
                 }
 
-        # ---------------- 0A. PLAYFULLY CONFUSED SINGLE-LETTER HANDWRITING TOUCH-UP ----------------
+        # ---------------- 0A. HANDWRITING ACCEPTANCE (NEVER BLOCK READABLE STYLUS WRITING OVER LINE-HEIGHT!) ----------------
         if how == "handwritten":
-            if isinstance(handwriting_issue, dict) and handwriting_issue.get("letter_intended") and self.handwriting_fix_tries == 0:
-                self.handwriting_fix_tries = 1
-                self.last_kid_kind = "HANDWRITING_LETTER_FIX"
-                self.draw_unlocked = False
-                w_int = str(handwriting_issue.get("word_intended") or "")
-                w_wri = str(handwriting_issue.get("word_written") or raw)
-                l_int = str(handwriting_issue.get("letter_intended") or "")
-                l_lks = str(handwriting_issue.get("looks_like") or "?")
-                tip = str(handwriting_issue.get("line_tip") or "Check the Sky, Fence, Grass, and Worm lines.")
-                prompt_msg = (
-                    f"Hold on—in \"{w_int or w_wri}\", that letter looks like '{l_lks}'! "
-                    f"Tap Erase and fix just that one '{l_int}' ({tip})"
-                )
-                return {
-                    "kind": self.last_kid_kind,
-                    "ui": [
-                        {
-                            "type": "input",
-                            "mode": "pen",
-                            "keep_strokes": True,
-                            "spot": {
-                                "x": handwriting_issue.get("x_frac"),
-                                "y": handwriting_issue.get("y_frac"),
-                                "label": f"'{l_lks}' → '{l_int}'",
-                            },
-                            "prompt": prompt_msg,
-                        }
-                    ],
-                    "directive": (
-                        f"Act friendly and playfully confused about JUST ONE letter in {self.name}'s handwriting: "
-                        f"in '{w_int or w_wri}', one letter looked like '{l_lks}' ('{w_wri}') instead of '{l_int}'. "
-                        f"Tell them their writing is still right on the lined pad—tap Erase and fix JUST that one letter ({tip}), then tap Done!"
-                    ),
-                }
             self.handwriting_fix_tries = 0
 
         if chk:
@@ -3261,49 +3166,7 @@ class SessionController:
             else:
                 repaired = _splice_word_into_sentence(self.pending_spell_sentence or raw, wrote_orig or final_word, final_word)
 
-            remaining_targets = [
-                m for m in self.pending_spell_targets
-                if m.get("wrote") and m.get("meant") and re.search(rf"\b{re.escape(m['wrote'])}\b", repaired, re.I)
-            ]
-            if remaining_targets:
-                nxt = remaining_targets[0]
-                self.phase = self.phase_before_inline_help or (
-                    "STORY_SPINE" if (self.project and self.project.get("stage", "").startswith("spine_")) else "BUILDING"
-                )
-                self.pending_spell_targets = []
-                self.pending_spell_sentence = ""
-                self.inline_word_help_tries = 0
-                mc_plan = self._launch_quick_spell_mc_plan(repaired, nxt["wrote"], nxt["meant"], extra_ms=remaining_targets[1:])
-                mc_plan["ui"] = ui_actions + mc_plan["ui"]
-                mc_plan["epoch"] = epoch
-                return mc_plan
-
-            # Enforce Capital + End Punctuation on `repaired` before advancing!
-            miss_c = bool(repaired) and repaired[0].isalpha() and not repaired[0].isupper()
-            miss_e = bool(repaired) and not re.search(r'[.!?]["\')\]]*$', repaired)
-            if miss_c or miss_e:
-                self.phase = self.phase_before_inline_help or (
-                    "STORY_SPINE" if (self.project and self.project.get("stage", "").startswith("spine_")) else "BUILDING"
-                )
-                self.pending_spell_targets = []
-                self.pending_spell_sentence = ""
-                self.inline_word_help_tries = 0
-                self.last_kid_kind = "COACH_FIX"
-                prompt_ce = (
-                    "Nice spelling fix! Now capitalize the first letter and add a . or ! at the end:"
-                    if (miss_c and miss_e)
-                    else ("Nice spelling fix! Capitalize the first letter at the start and hit Enter:" if miss_c else "Nice spelling fix! Add a . ! or ? at the end and hit Enter:")
-                )
-                ui_actions.append({"type": "input", "mode": "type", "prompt": prompt_ce, "prefill": repaired, "cursor_pos": 0 if miss_c else len(repaired)})
-                self.ui_locked_this_turn.add("ask_input")
-                return {
-                    "epoch": epoch,
-                    "kind": self.last_kid_kind,
-                    "spoken_fallback": prompt_ce,
-                    "ui": ui_actions,
-                    "directive": f'Say warmly in 1 short sentence: "{prompt_ce}"',
-                }
-
+            # One spelling fix per sentence is plenty! Reward the fix immediately by drawing instead of stacking more corrections.
             self.phase = self.phase_before_inline_help or (
                 "STORY_SPINE" if (self.project and self.project.get("stage", "").startswith("spine_")) else "BUILDING"
             )
@@ -3311,13 +3174,24 @@ class SessionController:
             self.pending_spell_sentence = ""
             self.inline_word_help_tries = 0
             self.coach_session["last_request"] = None
+            self.coach_session["consecutive_fixes"] = 0
+            self._force_accept = {
+                "accept": True,
+                "focus": "none",
+                "scaffold": "none",
+                "next_scaffold": self.coach_session.get("next_scaffold", "none"),
+                "kid_words": "",
+                "rationale": f"Rewarded spelling fix on '{final_word}' immediately with art instead of stacking further corrections.",
+                "guardrail": "single_fix_reward",
+                "latency_s": 0.0,
+            }
             resolved_inline_word = target_word
             resolved_repaired_text = repaired
             raw = repaired
             norm = _norm(raw)
             wlist = _words(raw)
             self.last_kid_text = raw
-            chk = None  # Re-verify full sentence so any remaining verb/article/capital/period issue ('Dylan get stinky cat.') is caught!
+            chk = None
 
         # ---------------- 1. WORD STUDY RETRIEVAL PHASE (Leitner Spaced Deck) ----------------
         if self.phase == "WORD_STUDY" and self.word_target:
@@ -4154,13 +4028,13 @@ class SessionController:
                 "directive": f"CONVENTION / GRAMMAR / SPELLING POLISH on '{raw}': briefly react to their story idea, then ask concisely to {need_str} in the pre-filled box and hit Enter.{spell_rule_for_llm}",
             }
 
-        # ---------------- 7D. ENFORCED GENRE & MASTERY-TIER GATES (Max 1 Power-Up Pass Per Item!) ----------------
+        # ---------------- 7D. ENFORCED GENRE & MASTERY-TIER GATES (Only when legacy non-coach path is active!) ----------------
         has_conn = bool(feats.get("has_connector"))
         has_dial = bool(feats.get("has_dialogue"))
         weak_words = feats.get("weak_words") or []
 
-        # Gate 1: Graphic Novel Story Spine Causality Check (Act II & Act III must link causally!)
-        if self.project and self.project.get("stage") in ("spine_middle", "spine_end") and not has_conn and not self.tier_nudged_this_item:
+        # Gate 1: Graphic Novel Story Spine Causality Check (never override an adaptive Coach accept!)
+        if not coach_accepted and self.project and self.project.get("stage") in ("spine_middle", "spine_end") and not has_conn and not self.tier_nudged_this_item:
             self.tier_nudged_this_item = True
             self.had_revision = True
             self.last_kid_kind = "TIER_UPGRADE"
@@ -4176,8 +4050,8 @@ class SessionController:
                 "directive": f"Good event ('{raw}'), now enforce the Story Spine causal rule: ask them to link it to the previous Act using {req_c} (pre-filled in box).",
             }
 
-        # Gate 2: Persuasive Pitch TREE Causal/Counter-Argument Checks (Page 2 = because/since; Page 3 = although/even though)
-        if self.project and self.project.get("kind") == "medium_pitch" and not self.tier_nudged_this_item:
+        # Gate 2: Persuasive Pitch TREE Causal/Counter-Argument Checks (never override an adaptive Coach accept!)
+        if not coach_accepted and self.project and self.project.get("kind") == "medium_pitch" and not self.tier_nudged_this_item:
             if self.tree_step == 1 and not re.search(r"\b(because|since|so)\b", raw, re.I):
                 self.tier_nudged_this_item = True
                 self.had_revision = True
@@ -4195,8 +4069,8 @@ class SessionController:
                 self.ui_locked_this_turn.add("ask_input")
                 return {"kind": self.last_kid_kind, "ui": ui_actions, "directive": "Ask them to frame Page 3 with 'Although' or 'Even though' (pre-filled in box) to answer the counter-argument."}
 
-        # Gate 3: Mastery Tier Escalation Gates on Graphic Novel Panels (Tier 2 causal, Tier 3 dialogue, Tier 4 vivid verb revision)
-        if self.project and self.project.get("kind") in ("epic_graphic_novel", "story_jam_novel") and self.project.get("stage") == "drafting_panels" and not self.tier_nudged_this_item:
+        # Gate 3: Mastery Tier Escalation Gates on Graphic Novel Panels (never override an adaptive Coach accept!)
+        if not coach_accepted and self.project and self.project.get("kind") in ("epic_graphic_novel", "story_jam_novel") and self.project.get("stage") == "drafting_panels" and not self.tier_nudged_this_item:
             next_pnum = projects.total_panels(self.project) + 1
             tier = self.current_tier()
             if tier >= 3 and next_pnum % 2 == 0 and not has_dial:
@@ -4248,7 +4122,8 @@ class SessionController:
         # If they orally invented a causal link (or suddenly jump settings like landing on a rocket) and wrote a bare non-causal sentence,
         # nudge ONCE (only when no spelling/grammar revision already fired this turn, so we never stack a multi-step gauntlet!).
         if (
-            self.project
+            not coach_accepted
+            and self.project
             and self.project.get("kind") == "story_jam_novel"
             and self.project.get("stage") == "drafting_panels"
             and not self.causal_nudged_this_item

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.6
+- **🌱 Competence-First Coaching & Zero Handwriting Line-Police (`tutor/media.py`, `tutor/coach.py`, `tutor/blackboard.py`, `tutor/controller.py`, `tutor/prompt.py`):**
+  - **Killed Hair-Trigger Handwriting Line-Police**: Removed the blocking `HANDWRITING_LETTER_FIX` trap in `controller.py` and updated `media.py` so readable stylus handwriting is NEVER rejected over Sky/Fence/Grass/Worm line alignment or floating descender tails (`p`/`g`/`y`). The 4-line paper is now purely a helpful visual guide, not a scolding tripwire.
+  - **Warm-Up First-Win Runway & 95%-Correct Rule**: New sessions now start in `accept_flow` (instead of `ask_one`). On the first 2 real writing turns of every session—and on 90–95% complete drafts while warming up—the coach accepts immediately so comic art draws right away while silently logging minor slips to `deferred` for `/parent` and future Starblade Arcade practice.
+  - **Hard 1-Fix Ceiling + 2:1 Win-to-Nudge Rhythm**: Lowered `MAX_CONSECUTIVE_FIXES` from `6` to `1`, enforced at least 2 joyful accepted draws after any suggestion before nudging again, stopped `INLINE_WORD_HELP` and retry escalation from stacking extra fixes on the same sentence, and guarded legacy `controller.py` escalation gates so they never override an adaptive Coach accept.
+  - **Collaborative Co-Author Tone**: Replaced blunt drill-sergeant fix imperatives with warm, optional co-author invitations (*"Want to pop a capital on that first letter before I draw it?"*).
+
 ## 1.9.5
 - **⏱ Loading Grace, Max Play Session Cap & Bedtime Lockout for Minecraft + Fists of Doom (`tutor/arcade.py`, `server.py`, `bin/minecraft-gated-launch.py`, `static/app.js`, `static/parent.html`):**
   - **Free Loading Grace (`load_grace_minutes`, default `3 min` for Minecraft, `15s` for Fists of Doom)**: Timer no longer deducts credits while the Minecraft launcher, Mojang splash screen, or world is loading (and Java launcher-only time never burns credits); includes a 10-minute anti-restart-farming cooldown so relaunching immediately only gets a 15s reconnect buffer.

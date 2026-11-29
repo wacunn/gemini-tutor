@@ -169,7 +169,7 @@ class WorkingMemoryBlackboard:
         self.policy: dict[str, Any] = {
             "energy": last_day.get("energy") or "medium",
             "willingness": last_day.get("willingness") or "medium",
-            "ask_mode": "ask_one",  # "ask_one" | "accept_flow"
+            "ask_mode": "accept_flow",  # Start EVERY session with warm-up flow & wins before scaling up!
             "priority_skills": ["complete_sentence", "spelling", "verb_ending", "end_mark", "capital"],
             "spell_rung": 3,
             "scaffold": "none",
@@ -223,20 +223,18 @@ You read the Shared Working-Memory Blackboard policy set by the background coach
      * `a` vs `an` before vowel sounds (`"A alien"` -> `{{"wrote":"A alien","options":["An alien"],"rule":"Use 'An' before a vowel sound."}}`).
      * Subject-verb agreement or irregular past (`"cats is"` -> `["are","were"]`, `"runned"` -> `["ran"]`, `"goed"` -> `["went"]`).
 
-2. ACCEPT vs ONE QUICK FIX (`accept`):
+2. ACCEPT vs ONE GENTLE SUGGESTION (`accept` — COMPETENCE-FIRST, SCALE UP GRADUALLY):
    - Hard ceiling: consecutive fixes so far = {consecutive} (max {max_fixes}; if at max, MUST set `accept: true`).
    - Blackboard policy right now: energy={energy}, ask_mode={ask_mode}, top priority={top_skill}, target spell_rung={spell_rung}.
-   - If the sentence is clean -> `accept: true`.
-   - If it is a fragment (`missing_subject`/`missing_verb`/`incomplete_thought`) or breathless `run_on` -> ask to finish/split it (`accept: false`, `focus: "complete_sentence"` or `"run_on"`), unless at max_fixes.
-   - For spelling errors, verb endings, or missing period/capital:
-     * If `ask_mode == "accept_flow"` -> set `accept: true` and list skipped items in `deferred`.
-     * If `ask_mode == "ask_one"` -> pick AT MOST ONE single thing (`focus`: `"spelling"`|`"verb_ending"`|`"end_mark"`|`"capital"`), set `accept: false`, and use `spell_rung` ({spell_rung}):
-       - rung 1: ask if he can spot the spelling slip himself (do NOT name the word)
-       - rung 2: tell him how many words look off (do NOT name them)
-       - rung 3: name `focus_word` so it highlights in his box
-       - rung 4: give 2-3 `spell_options` including the right spelling
-       - rung 5: full word-parts card
-     * Set `"ask_aloud": true` when `focus == "spelling"` and `focus_word` is phonetic, invented, or ambiguous enough that hearing {name} say what word it is supposed to be will help (e.g. `"uoos"`, `"wurs"`, `"kaje"`, `"thur"`), whereas keep `"ask_aloud": false` for obvious 1-letter slips like `"becuase"`.
+   - THE 95% RULE: If the sentence is clean OR 90–95% there (readable, fun story idea with only a minor slip) and `ask_mode == "accept_flow"` -> ALWAYS set `accept: true` so the art draws immediately, and silently list skipped slips in `deferred` for the parent!
+   - Only pause to suggest a tweak when `ask_mode == "ask_one"` OR when the draft is genuinely too incomplete to draw (e.g. a bare fragment missing what happens), and NEVER more than once per sentence!
+   - When `ask_mode == "ask_one"` and there is a clear growth moment: pick AT MOST ONE single thing (`focus`: `"spelling"`|`"verb_ending"`|`"end_mark"`|`"capital"`), set `accept: false`, frame it warmly as an easy co-author suggestion (NEVER a scolding!), and use `spell_rung` ({spell_rung}):
+     - rung 1: ask if he can spot the spelling slip himself (do NOT name the word)
+     - rung 2: tell him how many words look off (do NOT name them)
+     - rung 3: name `focus_word` so it highlights in his box
+     - rung 4: give 2-3 `spell_options` including the right spelling
+     - rung 5: full word-parts card
+   - Set `"ask_aloud": true` ONLY when `focus == "spelling"` and `focus_word` is genuinely ambiguous/unreadable so hearing {name} say it helps (e.g. `"uoos"`, `"wurs"`), NOT for obvious 1-letter slips.
 
 3. KID-FACING SPEECH & NEXT BEAT (`story_reaction`, `kid_words`, `next_spoken`, `next_input`, `book_title`):
    - `story_reaction`: 1 short, grounded, matter-of-fact 3-7 word acknowledgment of what happened in HIS STORY ("Okay, Bob's stuck with the cat.", "Right, the bridge just collapsed."). NEVER use sycophantic hype ("That is GOLD!", "Wow! Yes!", "Hilarious!", "Awesome!") and zero grammar talk in `story_reaction`!
@@ -408,6 +406,7 @@ def local_reflex_fallback(
                 input_prompt="Add a period, !, or ? at the end and hit Enter",
             )
 
+    decision = coach.validate(decision, raw, chk, session)
     beat = {
         "spoken_prompt": next_goal,
         "input_prompt": next_goal[:95],
@@ -524,24 +523,24 @@ def fast_reflex_turn(
         foc = decision.get("focus")
         if not decision.get("accept"):
             if foc == "capital":
-                decision["kid_words"] = f"{rx_prefix}Capitalize the first letter at the start of your sentence."
-                decision["input_prompt"] = "Capitalize the first letter at the start and hit Enter"
+                decision["kid_words"] = f"{rx_prefix}Want to pop a capital on that first letter before I draw it?"
+                decision["input_prompt"] = "Add a capital at the start and hit Enter"
             elif foc == "end_mark":
-                decision["kid_words"] = f"{rx_prefix}Add a period (or ! or ?) at the end of your sentence."
-                decision["input_prompt"] = "Add a period, !, or ? at the end and hit Enter"
+                decision["kid_words"] = f"{rx_prefix}Want to toss a period, !, or ? on the end before I draw it?"
+                decision["input_prompt"] = "Add a ., !, or ? at the end and hit Enter"
             elif foc == "spelling" and decision.get("focus_word"):
-                decision["kid_words"] = f"{rx_prefix}Check the spelling of '{decision['focus_word']}' (highlighted in your box) and hit Enter."
-                decision["input_prompt"] = f"Fix '{decision['focus_word']}' in your sentence and hit Enter"
+                decision["kid_words"] = f"{rx_prefix}Quick tweak on '{decision['focus_word']}' (highlighted in your box), then I'll draw it!"
+                decision["input_prompt"] = f"Tweak '{decision['focus_word']}' and hit Enter"
             elif foc == "verb_ending" and decision.get("focus_word"):
                 opt0 = decision.get("focus_correct") or ""
-                decision["kid_words"] = f"{rx_prefix}Change '{decision['focus_word']}' to '{opt0}' in your box and hit Enter."
-                decision["input_prompt"] = f"Change '{decision['focus_word']}' to '{opt0}' and hit Enter"
+                decision["kid_words"] = f"{rx_prefix}Want to swap '{decision['focus_word']}' for '{opt0}' so it reads super smooth?"
+                decision["input_prompt"] = f"Swap '{decision['focus_word']}' to '{opt0}' and hit Enter"
             elif foc == "complete_sentence":
-                decision["kid_words"] = f"{rx_prefix}Finish what happens so that's a complete sentence."
-                decision["input_prompt"] = "Finish the sentence in the box and hit Enter"
+                decision["kid_words"] = f"{rx_prefix}Add what happens next so I know what to draw!"
+                decision["input_prompt"] = "Finish the idea in the box and hit Enter"
             elif foc == "run_on":
-                decision["kid_words"] = f"{rx_prefix}Split 'and then' into two sentences with a period and a capital letter."
-                decision["input_prompt"] = "Split 'and then' into two sentences with a period"
+                decision["kid_words"] = f"{rx_prefix}Want to split that into two punchy sentences with a period?"
+                decision["input_prompt"] = "Split into two sentences with a period"
         else:
             decision["kid_words"] = story_rx
 
@@ -613,11 +612,14 @@ def background_coach_update(
     conn_hist = (ss.get("connector") or [])[-8:]
     uses_conn_unprompted = len(conn_hist) >= 5 and (sum(conn_hist) / len(conn_hist)) >= 0.6
 
+    turns_snap = session_snapshot.get("turns") or []
+    accepted_today = sum(1 for t in turns_snap if t.get("accept") is True) + (1 if not just_asked else 0)
+    recent_asked = just_asked or any(t.get("accept") is False for t in turns_snap[-1:])
     heuristic_policy = {
         "energy": eff_label,
         "willingness": eff_label,
-        # Right after asking a fix (or when energy is low), alternate with flow so it never feels like a gauntlet!
-        "ask_mode": "accept_flow" if (just_asked or eff_label == "low") else "ask_one",
+        # Warm-up first 2 wins + 2:1 win-to-nudge pacing so it NEVER feels like "all correction all the time"!
+        "ask_mode": "accept_flow" if (accepted_today < 2 or recent_asked or eff_label == "low") else "ask_one",
         "spell_rung": 1 if (eff_label == "high" and model.get("self_catches", 0) >= 1) else (4 if eff_label == "low" else 3),
         "use_starters": (not uses_conn_unprompted) or eff_label == "low",
     }
