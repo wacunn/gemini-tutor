@@ -218,13 +218,13 @@ function fmtClock(sec) {
 }
 
 function arcadeTimeLabel(arc) {
-  const avail = Number(arc?.game_seconds_available) || 0;
+  const eff = Number(arc?.effective_playable_seconds ?? arc?.game_seconds_available) || 0;
   if (arc?.parent_override_active) {
     const rem = Number(arc.parent_override_remaining_seconds);
     if (rem > 0 && rem < 12 * 3600) return `Free Play · ${fmtClock(rem)}`;
     return "Free Play";
   }
-  return fmtClock(avail);
+  return fmtClock(eff);
 }
 
 function renderHeroStarters(savedProjects) {
@@ -2368,6 +2368,9 @@ function renderArcadeUI() {
   const ptu = Number(arc.points_to_unlock) || 1;
   const rgm = Number(arc.bucket_minutes || arc.reward_game_minutes) || 30;
   const avail = Number(arc.game_seconds_available) || 0;
+  const effAvail = Number(arc.effective_playable_seconds ?? avail) || 0;
+  const graceRem = Number(arc.loading_grace_remaining_seconds) || 0;
+  const blockReason = arc.play_block_reason || "";
   const earnedToward = Number(arc.earned_towards_bucket_seconds) || 0;
   const totalEarned = Number(arc.total_earned_game_seconds ?? (avail + earnedToward)) || 0;
   const toNext = Number(arc.seconds_to_next_bucket ?? Math.max(0, rgm * 60 - earnedToward)) || 0;
@@ -2379,12 +2382,16 @@ function renderArcadeUI() {
   pill.hidden = false;
   if (arc.parent_override_active) {
     pill.textContent = `🔓 Free Play · ${icon} ${fmtClock(earnedToward)} / ${rgm}m`;
+  } else if (blockReason === "bedtime_lockout") {
+    pill.textContent = `🌙 Quiet hours (${arc.lockout_start_label || "8:00 PM"}–${arc.lockout_end_label || "7:00 AM"})${avail >= 1 ? ` · ${fmtClock(avail)} saved` : ""}`;
+  } else if (blockReason === "session_cap") {
+    pill.textContent = `⏱ Play cap reached · ${fmtClock(avail)} saved`;
   } else if (avail >= 1) {
-    pill.textContent = `${icon} ${fmtClock(avail)} ready${earnedToward >= 1 ? ` · +${fmtClock(earnedToward)}/${rgm}m` : ""}`;
+    pill.textContent = `${icon} ${fmtClock(avail)} banked${earnedToward >= 1 ? ` · +${fmtClock(earnedToward)}/${rgm}m` : ""}`;
   } else {
     pill.textContent = `${icon} ${fmtClock(earnedToward)} / ${rgm}m`;
   }
-  pill.title = `Raw game time counts up every verified sentence & Starblade run! Playable in ${rgm}-minute buckets (${fmtClock(toNext)} to next ${rgm}m bucket; ${mpp * ptu}m solid work = ${rgm}m game time).`;
+  pill.title = arc.play_block_message || `Raw game time counts up every verified sentence & Starblade run! Playable in ${rgm}-minute buckets (${fmtClock(toNext)} to next ${rgm}m bucket; ${mpp * ptu}m solid work = ${rgm}m game time).`;
 
   if (arc.fod_installed && arc.can_play) {
     fodBtn.hidden = false;
@@ -2393,11 +2400,15 @@ function renderArcadeUI() {
     fodBtn.hidden = true;
   }
 
+  const mcLiveBadge = arc.parent_override_active
+    ? "Free Play"
+    : (graceRem >= 1 ? `⏳ Loading grace ${fmtClock(graceRem)}` : `${fmtClock(effAvail)} left`);
+
   if (arc.minecraft_installed && arc.minecraft_running) {
     if (bedBtn) bedBtn.hidden = true;
     mcBtn.hidden = false;
     mcBtn.classList.add("running");
-    mcBtn.textContent = `⏸ Pause Minecraft (${arc.parent_override_active ? "Free Play" : `${fmtClock(avail)} left`})`;
+    mcBtn.textContent = `⏸ Pause Minecraft (${mcLiveBadge})`;
     ensureMinecraftPoll();
   } else if (arc.minecraft_installed && arc.can_play) {
     mcBtn.classList.remove("running");
@@ -2430,7 +2441,7 @@ function renderArcadeUI() {
     sideBtns += `<button type="button" class="arcade-play-btn" data-side-arcade="fod" style="justify-content:center">🥊 Play Fists of Doom (${tStr})</button>`;
   }
   if (arc.minecraft_installed && arc.minecraft_running) {
-    sideBtns += `<button type="button" class="arcade-play-btn mc running" data-side-arcade="minecraft_pause" style="justify-content:center">⏸ Pause Minecraft (${arc.parent_override_active ? "Free Play" : fmtClock(avail)})</button>`;
+    sideBtns += `<button type="button" class="arcade-play-btn mc running" data-side-arcade="minecraft_pause" style="justify-content:center">⏸ Pause Minecraft (${mcLiveBadge})</button>`;
   } else if (arc.can_play && arc.minecraft_installed) {
     if (arc.minecraft_bedrock_installed && arc.minecraft_java_installed) {
       sideBtns += `<button type="button" class="arcade-play-btn mc" data-side-arcade="minecraft_bedrock" style="justify-content:center">🪨 Play Minecraft Bedrock (${tStr})</button>`;
@@ -2443,9 +2454,11 @@ function renderArcadeUI() {
   }
   const sideSub = arc.parent_override_active
     ? `🔓 Parent Override active (bank paused) · ${fmtClock(earnedToward)} / ${rgm}m toward next ${rgm}m bucket`
-    : (avail >= 1
-      ? `${fmtClock(avail)} ready to play · +${fmtClock(earnedToward)} / ${rgm}m toward next ${rgm}m bucket`
-      : `Counts up live · Playable in ${rgm}-min buckets (${fmtClock(toNext)} to go)`);
+    : (blockReason === "bedtime_lockout" || blockReason === "session_cap")
+      ? arc.play_block_message
+      : (avail >= 1
+        ? `${fmtClock(avail)} banked${effAvail < avail ? ` (${fmtClock(effAvail)} playable this session)` : ""} · +${fmtClock(earnedToward)} / ${rgm}m toward next ${rgm}m bucket`
+        : `Counts up live · Playable in ${rgm}-min buckets (${fmtClock(toNext)} to go)`);
   const barHtml = `<div style="height:6px;border-radius:999px;background:rgba(255,255,255,0.12);overflow:hidden;margin:6px 0 4px"><div style="height:100%;width:${avail >= 1 && earnedToward < 1 ? 100 : pct}%;background:linear-gradient(90deg,#34d399,#60a5fa);transition:width .35s ease"></div></div>`;
   sideBox.innerHTML = `
     <div style="font-weight:600;color:#a8dab5">${icon} ${gTitle}: ${avail >= 1 ? `${fmtClock(totalEarned)} earned` : `${fmtClock(earnedToward)} / ${rgm}m`}</div>
@@ -2481,11 +2494,18 @@ function wireArcade() {
   if (closeBtn) closeBtn.onclick = () => closeFodArcade(false);
 }
 
+let fodGraceRem = 0;
+
 function updateOverlayBadge() {
   const b = $("arcadeTimerBadge");
   if (!b) return;
   if (state.arcade?.parent_override_active) {
     b.textContent = `🔓 ${arcadeTimeLabel(state.arcade)}`;
+    b.classList.remove("low");
+    return;
+  }
+  if (fodGraceRem > 0) {
+    b.textContent = `⏳ Loading (${fodGraceRem}s) · ${fmtClock(fodLocalRem)}`;
     b.classList.remove("low");
     return;
   }
@@ -2503,12 +2523,15 @@ async function openFodArcade() {
     body: JSON.stringify({ game: "fod", sandbox: IS_SANDBOX ? 1 : 0 }),
   });
   if (!r.ok) {
-    toast(await r.text());
+    let errTxt = await r.text();
+    try { errTxt = JSON.parse(errTxt).detail || errTxt; } catch (_) {}
+    toast(errTxt);
     return;
   }
   const d = await r.json();
   state.arcade = d.arcade || state.arcade;
-  fodLocalRem = Number(state.arcade?.game_seconds_available) || 0;
+  fodLocalRem = Number(state.arcade?.effective_playable_seconds ?? state.arcade?.game_seconds_available) || 0;
+  fodGraceRem = (Number(state.arcade?.load_grace_minutes ?? 3) > 0) ? 15 : 0;
   fodWarnedOneMin = false;
   state.arcadeOpen = true;
   if (state.wsOpen) send({ type: "arcade_opened" });
@@ -2530,6 +2553,11 @@ async function openFodArcade() {
       updateOverlayBadge();
       return;
     }
+    if (fodGraceRem > 0) {
+      fodGraceRem = Math.max(0, fodGraceRem - 1);
+      updateOverlayBadge();
+      return;
+    }
     fodLocalRem = Math.max(0, fodLocalRem - 1);
     updateOverlayBadge();
     if (fodLocalRem === 60 && !fodWarnedOneMin) {
@@ -2537,11 +2565,12 @@ async function openFodArcade() {
       playRewardChime();
     }
     if (fodLocalRem <= 0) {
-      closeFodArcade(true);
+      closeFodArcade(true, state.arcade?.limiting_factor || "no_credits");
     }
   }, 1000);
 
   fodHeartbeatTimer = setInterval(async () => {
+    if (fodGraceRem > 0) return;
     try {
       const hr = await fetch("/api/arcade/heartbeat", {
         method: "POST",
@@ -2551,19 +2580,20 @@ async function openFodArcade() {
       if (hr.ok) {
         const hd = await hr.json();
         state.arcade = hd;
-        fodLocalRem = Number(hd.game_seconds_available) || 0;
+        fodLocalRem = Number(hd.effective_playable_seconds ?? hd.game_seconds_available) || 0;
         updateOverlayBadge();
         if (!hd.parent_override_active && (hd.expired || fodLocalRem <= 0)) {
-          closeFodArcade(true);
+          closeFodArcade(true, hd.stop_reason || hd.play_block_reason || "no_credits");
         }
       }
     } catch (_) {}
   }, 5000);
 }
 
-async function closeFodArcade(expired = false) {
+async function closeFodArcade(expired = false, stopReason = "") {
   if (!state.arcadeOpen) return;
   state.arcadeOpen = false;
+  fodGraceRem = 0;
   clearInterval(fodTickTimer);
   clearInterval(fodHeartbeatTimer);
   fodTickTimer = null;
@@ -2583,7 +2613,13 @@ async function closeFodArcade(expired = false) {
   if (document.body.classList.contains("fresh")) renderHeroStarters(state.savedProjects || []);
 
   if (expired) {
-    toast("🥊 Time's up! Awesome job defending Toronto — do some more solid writing whenever you want to unlock your next session!");
+    if (stopReason === "bedtime_lockout") {
+      toast(state.arcade?.play_block_message || "🌙 Quiet hours started — your remaining banked credits stay safely saved!");
+    } else if (stopReason === "session_cap") {
+      toast(state.arcade?.play_block_message || "⏱ Max play cap reached — your extra banked credits stay safely saved!");
+    } else {
+      toast("🥊 Time's up! Awesome job defending Toronto — do some more solid writing whenever you want to unlock your next session!");
+    }
   } else {
     toast(`⏸ Fists of Doom paused — ${fmtClock(state.arcade?.game_seconds_available || 0)} saved in your game bank!`);
   }
@@ -2601,8 +2637,12 @@ function ensureMinecraftPoll() {
       if (!st.minecraft_running) {
         clearInterval(mcPollTimer);
         mcPollTimer = null;
-        if (wasRunning && !st.parent_override_active && (st.game_seconds_available || 0) <= 0) {
-          toast("⛏️ Minecraft time finished! Do some more solid writing to earn your next session.");
+        if (wasRunning && !st.parent_override_active) {
+          if (st.play_block_reason === "bedtime_lockout" || st.play_block_reason === "session_cap") {
+            toast(st.play_block_message || "⛏️ Minecraft session paused — your extra credits stay safely banked!");
+          } else if ((st.game_seconds_available || 0) <= 0) {
+            toast("⛏️ Minecraft time finished! Do some more solid writing to earn your next session.");
+          }
         }
       }
     } catch (_) {}
@@ -2617,7 +2657,9 @@ async function launchMinecraftArcade(edition = "auto") {
     body: JSON.stringify({ game: gameKey, sandbox: IS_SANDBOX ? 1 : 0 }),
   });
   if (!r.ok) {
-    toast(await r.text());
+    let errTxt = await r.text();
+    try { errTxt = JSON.parse(errTxt).detail || errTxt; } catch (_) {}
+    toast(errTxt);
     return;
   }
   const d = await r.json();
@@ -2625,7 +2667,8 @@ async function launchMinecraftArcade(edition = "auto") {
   renderArcadeUI();
   ensureMinecraftPoll();
   const label = edition === "bedrock" ? "Minecraft Bedrock" : (edition === "java" ? "Minecraft Java" : "Minecraft");
-  toast(`⛏️ Launching ${label}! ${state.arcade?.parent_override_active ? "Parent Free Play override is active." : "Your timer counts down automatically and warns you 1 minute before closing so you can save your world."}`);
+  const graceM = Number(state.arcade?.load_grace_minutes ?? 3);
+  toast(`⛏️ Launching ${label}! ${state.arcade?.parent_override_active ? "Parent Free Play override is active." : `${graceM > 0 ? `Includes ${graceM} min free loading grace before your timer starts, plus ` : ""}a 1-minute warning before closing so you can save your world.`}`);
 }
 
 async function pauseMinecraftArcade() {

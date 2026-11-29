@@ -451,6 +451,13 @@ class ArcadeSettingsIn(BaseModel):
     grant_minutes: Optional[float] = None
     grant_reason: Optional[str] = None
     reset_bank: bool = False
+    load_grace_minutes: Optional[int] = None
+    max_session_minutes: Optional[int] = None
+    session_refresh_mode: Optional[str] = None
+    refresh_session_now: bool = False
+    lockout_enabled: Optional[bool] = None
+    lockout_start: Optional[str] = None
+    lockout_end: Optional[str] = None
     parent_password: Optional[str] = None
 
 
@@ -528,6 +535,13 @@ def arcade_settings(body: ArcadeSettingsIn, request: Request = None):
             grant_minutes=body.grant_minutes,
             grant_reason=body.grant_reason,
             reset_bank=body.reset_bank,
+            load_grace_minutes=body.load_grace_minutes,
+            max_session_minutes=body.max_session_minutes,
+            session_refresh_mode=body.session_refresh_mode,
+            refresh_session_now=body.refresh_session_now,
+            lockout_enabled=body.lockout_enabled,
+            lockout_start=body.lockout_start,
+            lockout_end=body.lockout_end,
             parent_password=body.parent_password,
             parent_authenticated=authed,
         )
@@ -544,7 +558,9 @@ async def arcade_start(body: Optional[ArcadeStartIn] = None, sandbox: int = 0):
     st = arcade.client_status(sandbox=is_sb)
     if not st.get("enabled"):
         raise HTTPException(403, "Video game rewards are turned off on the Parent page.")
-    if st.get("game_seconds_available", 0) < 1.0 and not st.get("parent_override_active"):
+    if not st.get("can_play"):
+        if st.get("play_block_message"):
+            raise HTTPException(403, st["play_block_message"])
         earned_s = int(round(float(st.get("earned_towards_bucket_seconds") or 0.0)))
         bucket_m = int(st.get("bucket_minutes") or st.get("reward_game_minutes") or 30)
         e_m, e_s = divmod(earned_s, 60)

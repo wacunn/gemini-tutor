@@ -100,7 +100,13 @@ def main() -> None:
     avail = float(arc.get("game_seconds_available") or 0.0)
     override_on = arcade.is_parent_override_active(arc)
 
-    if not first_time_setup and enabled and gate_on and not override_on and avail < 1.0:
+    limits = arcade.compute_play_limits(arc)
+    if not first_time_setup and enabled and gate_on and not override_on and not limits["can_play"]:
+        reason = limits.get("play_block_reason") or "no_credits"
+        if reason in ("bedtime_lockout", "session_cap") and limits.get("play_block_message"):
+            title = "🌙 Quiet Hours Lockout" if reason == "bedtime_lockout" else "⏱ Max Play Cap Reached"
+            arcade._desktop_notify(title, limits["play_block_message"], urgent=False)
+            return
         st = arcade.client_status(rec)
         earned_s = int(round(float(st.get("earned_towards_bucket_seconds") or 0.0)))
         to_go_s = int(round(float(st.get("seconds_to_next_bucket") or 0.0)))

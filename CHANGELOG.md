@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.5
+- **⏱ Loading Grace, Max Play Session Cap & Bedtime Lockout for Minecraft + Fists of Doom (`tutor/arcade.py`, `server.py`, `bin/minecraft-gated-launch.py`, `static/app.js`, `static/parent.html`):**
+  - **Free Loading Grace (`load_grace_minutes`, default `3 min` for Minecraft, `15s` for Fists of Doom)**: Timer no longer deducts credits while the Minecraft launcher, Mojang splash screen, or world is loading (and Java launcher-only time never burns credits); includes a 10-minute anti-restart-farming cooldown so relaunching immediately only gets a 15s reconnect buffer.
+  - **Max Play Cap with Automatic Refresh (`max_session_minutes`, default `90 min` = 1.5 hrs)**: Kids can save credits across weeks without burning 10 hours in one sitting — reaching the play cap cleanly pauses gameplay with a 1-minute warning while keeping all extra banked credits 100% safe. Configurable refresh (`Every morning`, `2h`, `4h`, or `6h` break) plus a 1-click **`↻ Refresh Cap Now`** button on `/parent`.
+  - **Quiet-Hours / Bedtime Lockout (default `8:00 PM – 7:00 AM`)**: Blocks launching Minecraft & Fists of Doom (both in Studio and via Desktop shortcuts) during quiet hours even when credits are banked, fires a 1-minute warning at `7:59 PM`, and preserves remaining credits cleanly — bypassed anytime by **Parent Override**.
+
 ## 1.9.4
 - **🔐 Password-Gated `/parent` Page & Clean Kid Studio (`server.py`, `tutor/arcade.py`, `static/parent.html`, `static/index.html`, `static/app.js`):**
   - **Parent Password Is Now the Front Door to `/parent`**: Opening `/parent` shows a clean password sign-in screen (default `password` until changed) backed by an `HttpOnly` server-side session cookie (`POST /api/parent/login`, `POST /api/parent/logout`), locking `/api/parent`, `/api/live`, `/api/parent-note`, `/api/settings`, `/api/clear-history`, `/api/guardian/clear`, `/api/arcade/settings`, and `/api/arcade/minecraft-parent-setup` until authenticated.

@@ -80,6 +80,15 @@ DEFAULT_ARCADE: dict[str, Any] = {
     "lifetime_sentences_verified": 0,
     "game_seconds_available": 0.0,
     "lifetime_game_seconds_played": 0.0,
+    "load_grace_minutes": 3,         # Free loading grace for Minecraft (0–5 min; Fists of Doom uses 15s)
+    "max_session_minutes": 90,       # Max play time per session/day before refresh (default 90m = 1.5h; 0 = unlimited)
+    "session_refresh_mode": "daily", # "daily" | "cooldown_2h" | "cooldown_4h" | "cooldown_6h"
+    "session_seconds_used": 0.0,     # Active gameplay seconds consumed in current play window
+    "session_window_key": "",        # Logical play-day key (YYYY-MM-DD anchored at lockout_end)
+    "session_last_play_ts": 0.0,     # Epoch timestamp of last active gameplay second (for cooldown refresh)
+    "lockout_enabled": True,         # Bedtime / quiet-hours lockout (default 8:00 PM – 7:00 AM)
+    "lockout_start": "20:00",        # 24h HH:MM local time
+    "lockout_end": "07:00",          # 24h HH:MM local time
     "history": [],
 }
 
@@ -89,10 +98,13 @@ _SANDBOX_ARCADE: dict[str, Any] = copy.deepcopy(DEFAULT_ARCADE)
 MAX_TURN_ACTIVE_SECONDS = 75.0
 MAX_PENDING_EFFORT_SECONDS = 120.0
 MAX_ORAL_BUFFER_SECONDS = 150.0
+_MC_GRACE_COOLDOWN_SEC = 600.0  # Require 10m gap between launches for a fresh full loading grace (prevents restart farming)
 
 _STATE_LOCK = threading.Lock()
 _WATCHDOG_STARTED = False
-_MC_LAUNCHED_AT = 0.0          # Gives up to 30s launcher boot grace before game window opens
+_MC_LAUNCHED_AT = 0.0
+_MC_GRACE_UNTIL = 0.0          # Epoch until which Minecraft loading grace is active (0 credits deducted)
+_MC_LAST_SESSION_END_AT = 0.0
 _MC_WARNED_ONE_MIN = False
 _PARENT_SETUP_UNTIL = 0.0      # Unlocked parent maintenance window for Microsoft login / instance setup
 _APPPKG_BEDROCK_CACHE: tuple[float, bool] = (0.0, False)
@@ -688,8 +700,10 @@ def launch_minecraft(
     if parent_setup:
         _PARENT_SETUP_UNTIL = time.time() + 1800.0
     else:
-        _MC_LAUNCHED_AT = time.time()
+        now_l = time.time()
+        _MC_LAUNCHED_AT = now_l
         _MC_WARNED_ONE_MIN = False
+        _arm_minecraft_load_grace(now_l)
 
     # Launch Minecraft Bedrock Edition (`Minecraft for Windows`) directly
     if target_ed == "bedrock":
@@ -979,6 +993,281 @@ def sync_minecraft_desktop_gate(gate_enabled: bool, gate_bedrock: bool = True) -
 # ------------------------------------------------------------------ Persistent Record Helpers
 
 
+_REFRESH_COOLDOWN_SEC: dict[str, float] = {
+    "cooldown_2h": 2 * 3600.0,
+    "cooldown_4h": 4 * 3600.0,
+    "cooldown_6h": 6 * 3600.0,
+}
+
+
+def _parse_hhmm(raw: str | None, fallback: tuple[int, int]) -> tuple[int, int]:
+    m = re.match(r"^\s*(\d{1,2}):(\d{2})\s*$", str(raw or ""))
+    if not m:
+        return fallback
+    hh, mm = int(m.group(1)), int(m.group(2))
+    if 0 <= hh <= 23 and 0 <= mm <= 59:
+        return hh, mm
+    return fallback
+
+
+def _fmt_hhmm(hh: int, mm: int) -> str:
+    return f"{hh:02d}:{mm:02d}"
+
+
+def _fmt_12h(hh: int, mm: int) -> str:
+    ampm = "AM" if hh < 12 else "PM"
+    h12 = hh % 12 or 12
+    return f"{h12}:{mm:02d} {ampm}"
+
+
+def _arm_minecraft_load_grace(now_ts: float, arc: dict[str, Any] | None = None) -> None:
+    """Starts loading grace so Mojang splash & world load don't burn credits (anti-restart-farming)."""
+    global _MC_GRACE_UNTIL
+    try:
+        if arc is None:
+            arc = ensure_arcade(load_learner())
+        grace_min = float(arc.get("load_grace_minutes", 3))
+    except Exception:
+        grace_min = 3.0
+    grace_sec = max(0.0, min(300.0, grace_min * 60.0))
+    if grace_sec <= 0.0:
+        _MC_GRACE_UNTIL = 0.0
+        return
+    # Full loading grace on a fresh play session; quick 15s reconnect buffer if closed & reopened within 10m
+    if _MC_LAST_SESSION_END_AT > 0.0 and (now_ts - _MC_LAST_SESSION_END_AT) < _MC_GRACE_COOLDOWN_SEC:
+        _MC_GRACE_UNTIL = max(_MC_GRACE_UNTIL, now_ts + min(15.0, grace_sec))
+    else:
+        _MC_GRACE_UNTIL = max(_MC_GRACE_UNTIL, now_ts + grace_sec)
+
+
+def lockout_status(arc: dict[str, Any], now_dt: datetime.datetime | None = None) -> dict[str, Any]:
+    """Evaluates quiet-hours / bedtime lockout (default 20:00–07:00 local time)."""
+    dt = now_dt or datetime.datetime.now()
+    enabled = bool(arc.get("lockout_enabled", True))
+    sh, sm = _parse_hhmm(arc.get("lockout_start"), (20, 0))
+    eh, em = _parse_hhmm(arc.get("lockout_end"), (7, 0))
+    start_s = _fmt_hhmm(sh, sm)
+    end_s = _fmt_hhmm(eh, em)
+    start_lbl = _fmt_12h(sh, sm)
+    end_lbl = _fmt_12h(eh, em)
+
+    start_sec = sh * 3600 + sm * 60
+    end_sec = eh * 3600 + em * 60
+    now_sec = dt.hour * 3600 + dt.minute * 60 + dt.second
+
+    if not enabled or start_sec == end_sec:
+        return {
+            "enabled": enabled,
+            "active": False,
+            "start": start_s,
+            "end": end_s,
+            "start_label": start_lbl,
+            "end_label": end_lbl,
+            "seconds_until_lockout": None,
+            "seconds_until_unlock": 0.0,
+        }
+
+    if start_sec > end_sec:
+        # Overnight window (e.g. 20:00 -> 07:00)
+        active = now_sec >= start_sec or now_sec < end_sec
+        if active:
+            until_unlock = float((end_sec - now_sec) % 86400)
+            until_lockout = None
+        else:
+            until_unlock = 0.0
+            until_lockout = float(start_sec - now_sec)
+    else:
+        # Daytime window (e.g. 12:00 -> 14:00)
+        active = start_sec <= now_sec < end_sec
+        if active:
+            until_unlock = float(end_sec - now_sec)
+            until_lockout = None
+        else:
+            until_unlock = 0.0
+            until_lockout = float((start_sec - now_sec) % 86400)
+
+    return {
+        "enabled": True,
+        "active": active,
+        "start": start_s,
+        "end": end_s,
+        "start_label": start_lbl,
+        "end_label": end_lbl,
+        "seconds_until_lockout": round(until_lockout, 1) if until_lockout is not None else None,
+        "seconds_until_unlock": round(until_unlock, 1),
+    }
+
+
+def refresh_session_window(
+    arc: dict[str, Any],
+    now_ts: float | None = None,
+    now_dt: datetime.datetime | None = None,
+) -> dict[str, Any]:
+    """Refreshes the per-session / daily max-play cap window when due and returns cap telemetry."""
+    t_now = time.time() if now_ts is None else now_ts
+    dt = now_dt or datetime.datetime.fromtimestamp(t_now)
+    max_m = max(0, min(360, int(arc.get("max_session_minutes") if arc.get("max_session_minutes") is not None else 90)))
+    mode = str(arc.get("session_refresh_mode") or "daily").strip().lower()
+    if mode not in ("daily", "cooldown_2h", "cooldown_4h", "cooldown_6h"):
+        mode = "daily"
+    arc["max_session_minutes"] = max_m
+    arc["session_refresh_mode"] = mode
+
+    # Anchor "daily" reset to morning lockout_end (default 07:00) so late-night/early-AM stay in the same cycle
+    eh, em = _parse_hhmm(arc.get("lockout_end"), (7, 0))
+    shifted_dt = dt - datetime.timedelta(hours=eh, minutes=em)
+    day_key = shifted_dt.strftime("%Y-%m-%d")
+    last_play_ts = float(arc.get("session_last_play_ts") or 0.0)
+    used = max(0.0, float(arc.get("session_seconds_used") or 0.0))
+
+    if mode == "daily":
+        if str(arc.get("session_window_key") or "") != day_key:
+            used = 0.0
+            arc["session_seconds_used"] = 0.0
+            arc["session_window_key"] = day_key
+    else:
+        cd_sec = _REFRESH_COOLDOWN_SEC[mode]
+        if last_play_ts > 0.0 and (t_now - last_play_ts) >= cd_sec:
+            used = 0.0
+            arc["session_seconds_used"] = 0.0
+            arc["session_last_play_ts"] = 0.0
+            last_play_ts = 0.0
+
+    max_sec = float(max_m * 60)
+    if max_m <= 0:
+        return {
+            "max_session_minutes": 0,
+            "max_session_seconds": 0.0,
+            "session_seconds_used": round(used, 1),
+            "session_seconds_remaining": None,
+            "session_cap_reached": False,
+            "session_refresh_mode": mode,
+            "seconds_until_refresh": 0.0,
+        }
+
+    rem_sec = max(0.0, max_sec - used)
+    cap_reached = rem_sec < 1.0
+    until_refresh = 0.0
+    if cap_reached:
+        if mode == "daily":
+            next_reset = (shifted_dt + datetime.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0) + datetime.timedelta(hours=eh, minutes=em)
+            until_refresh = max(0.0, (next_reset - dt).total_seconds())
+        elif last_play_ts > 0.0:
+            until_refresh = max(0.0, _REFRESH_COOLDOWN_SEC[mode] - (t_now - last_play_ts))
+
+    return {
+        "max_session_minutes": max_m,
+        "max_session_seconds": max_sec,
+        "session_seconds_used": round(used, 1),
+        "session_seconds_remaining": round(rem_sec, 1),
+        "session_cap_reached": cap_reached,
+        "session_refresh_mode": mode,
+        "seconds_until_refresh": round(until_refresh, 1),
+    }
+
+
+def compute_play_limits(
+    arc: dict[str, Any],
+    *,
+    now_ts: float | None = None,
+    now_dt: datetime.datetime | None = None,
+) -> dict[str, Any]:
+    """Single source of truth for playable time, bedtime lockout, and max-session cap."""
+    t_now = time.time() if now_ts is None else now_ts
+    dt = now_dt or datetime.datetime.fromtimestamp(t_now)
+    enabled = bool(arc.get("enabled", True))
+    avail = max(0.0, float(arc.get("game_seconds_available") or 0.0))
+    override_active = is_parent_override_active(arc, t_now)
+    lk = lockout_status(arc, dt)
+    sess = refresh_session_window(arc, t_now, dt)
+
+    if not enabled:
+        return {
+            "can_play": False,
+            "effective_playable_seconds": 0.0,
+            "play_block_reason": "disabled",
+            "play_block_message": "Video game rewards are turned off on the Parent page.",
+            "limiting_factor": "disabled",
+            "lockout": lk,
+            "session": sess,
+        }
+
+    if override_active:
+        return {
+            "can_play": True,
+            "effective_playable_seconds": round(avail, 1),
+            "play_block_reason": "",
+            "play_block_message": "",
+            "limiting_factor": "override",
+            "lockout": lk,
+            "session": sess,
+        }
+
+    bank_min = int(round(avail // 60))
+    if lk["active"]:
+        return {
+            "can_play": False,
+            "effective_playable_seconds": 0.0,
+            "play_block_reason": "bedtime_lockout",
+            "play_block_message": (
+                f"🌙 Quiet hours lockout ({lk['start_label']}–{lk['end_label']}). "
+                f"Your {bank_min}m of earned game time stays safely saved for tomorrow!"
+            ),
+            "limiting_factor": "bedtime_lockout",
+            "lockout": lk,
+            "session": sess,
+        }
+
+    if sess["session_cap_reached"]:
+        ref_txt = (
+            f"refreshes at {lk['end_label']}"
+            if sess["session_refresh_mode"] == "daily"
+            else f"refreshes in {max(1, int(round(sess['seconds_until_refresh'] / 60)))}m"
+        )
+        return {
+            "can_play": False,
+            "effective_playable_seconds": 0.0,
+            "play_block_reason": "session_cap",
+            "play_block_message": (
+                f"⏱ Max play cap ({sess['max_session_minutes']}m) reached — "
+                f"your remaining {bank_min}m stays safely saved ({ref_txt})!"
+            ),
+            "limiting_factor": "session_cap",
+            "lockout": lk,
+            "session": sess,
+        }
+
+    if avail < 1.0:
+        return {
+            "can_play": False,
+            "effective_playable_seconds": 0.0,
+            "play_block_reason": "no_credits",
+            "play_block_message": "",
+            "limiting_factor": "no_credits",
+            "lockout": lk,
+            "session": sess,
+        }
+
+    eff = avail
+    limiting = "credits"
+    if sess["session_seconds_remaining"] is not None and sess["session_seconds_remaining"] < eff:
+        eff = sess["session_seconds_remaining"]
+        limiting = "session_cap"
+    if lk["seconds_until_lockout"] is not None and lk["seconds_until_lockout"] < eff:
+        eff = lk["seconds_until_lockout"]
+        limiting = "bedtime_lockout"
+
+    return {
+        "can_play": eff >= 1.0,
+        "effective_playable_seconds": round(max(0.0, eff), 1),
+        "play_block_reason": "" if eff >= 1.0 else limiting,
+        "play_block_message": "",
+        "limiting_factor": limiting,
+        "lockout": lk,
+        "session": sess,
+    }
+
+
 def is_parent_override_active(arc: dict[str, Any], now: float | None = None) -> bool:
     """True when parent free-play override or Parent Setup window is active."""
     t_now = time.time() if now is None else now
@@ -1012,9 +1301,20 @@ def ensure_arcade(rec: dict[str, Any]) -> dict[str, Any]:
     arc["committed_work_seconds"] = max(0.0, float(arc.get("committed_work_seconds") or 0.0))
     arc["points_towards_unlock"] = max(0, int(arc.get("points_towards_unlock") or 0))
     arc["game_seconds_available"] = max(0.0, float(arc.get("game_seconds_available") or 0.0))
+    arc["load_grace_minutes"] = max(0, min(5, int(arc.get("load_grace_minutes") if arc.get("load_grace_minutes") is not None else 3)))
+    arc["max_session_minutes"] = max(0, min(360, int(arc.get("max_session_minutes") if arc.get("max_session_minutes") is not None else 90)))
+    if str(arc.get("session_refresh_mode") or "daily") not in ("daily", "cooldown_2h", "cooldown_4h", "cooldown_6h"):
+        arc["session_refresh_mode"] = "daily"
+    arc["session_seconds_used"] = max(0.0, float(arc.get("session_seconds_used") or 0.0))
+    arc["lockout_enabled"] = bool(arc.get("lockout_enabled", True))
+    sh, sm = _parse_hhmm(arc.get("lockout_start"), (20, 0))
+    eh, em = _parse_hhmm(arc.get("lockout_end"), (7, 0))
+    arc["lockout_start"] = _fmt_hhmm(sh, sm)
+    arc["lockout_end"] = _fmt_hhmm(eh, em)
     ov = float(arc.get("parent_override_until") or 0.0)
     if 0.0 < ov <= time.time():
         arc["parent_override_until"] = 0.0
+    refresh_session_window(arc)
     _apply_thresholds(arc)
     return arc
 
@@ -1134,6 +1434,10 @@ def client_status(rec: dict[str, Any] | None = None, *, sandbox: bool = False, p
         else {"launcher": False, "java_running": False, "bedrock_running": False, "game_jvm": False, "any": False}
     )
     mc_inst = list_minecraft_instances() if java_flavor == "prism" else {"instances": [], "selected": "", "default_id": ""}
+    limits = compute_play_limits(arc, now_ts=now)
+    lk = limits["lockout"]
+    sess = limits["session"]
+    mc_grace_rem = round(max(0.0, _MC_GRACE_UNTIL - now), 1) if mc_proc["any"] else 0.0
     java_label = "Prism Launcher" if java_flavor == "prism" else ("Minecraft Launcher" if java_flavor == "official" else "Minecraft Java")
     if java_ok and bedrock_ok:
         mc_label = f"Bedrock & Java ({java_label})"
@@ -1191,7 +1495,27 @@ def client_status(rec: dict[str, Any] | None = None, *, sandbox: bool = False, p
         "total_progress_seconds": round(total_done_sec, 1),
         "total_target_seconds": total_target_min * 60,
         "game_seconds_available": avail_sec,
-        "can_play": enabled and (avail_sec >= 1.0 or override_active),
+        "effective_playable_seconds": limits["effective_playable_seconds"],
+        "can_play": limits["can_play"],
+        "play_block_reason": limits["play_block_reason"],
+        "play_block_message": limits["play_block_message"],
+        "limiting_factor": limits["limiting_factor"],
+        "load_grace_minutes": int(arc.get("load_grace_minutes", 3)),
+        "loading_grace_remaining_seconds": mc_grace_rem,
+        "max_session_minutes": sess["max_session_minutes"],
+        "session_refresh_mode": sess["session_refresh_mode"],
+        "session_seconds_used": sess["session_seconds_used"],
+        "session_seconds_remaining": sess["session_seconds_remaining"],
+        "session_cap_reached": sess["session_cap_reached"],
+        "seconds_until_refresh": sess["seconds_until_refresh"],
+        "lockout_enabled": lk["enabled"],
+        "lockout_active": lk["active"],
+        "lockout_start": lk["start"],
+        "lockout_end": lk["end"],
+        "lockout_start_label": lk["start_label"],
+        "lockout_end_label": lk["end_label"],
+        "seconds_until_lockout": lk["seconds_until_lockout"],
+        "seconds_until_unlock": lk["seconds_until_unlock"],
         "lifetime_work_minutes": round(float(arc.get("lifetime_work_seconds") or 0.0) / 60.0, 1),
         "lifetime_points_earned": int(arc.get("lifetime_points_earned") or 0),
         "lifetime_sentences_verified": int(arc.get("lifetime_sentences_verified") or 0),
@@ -1288,6 +1612,13 @@ def update_parent_settings(
     grant_minutes: float | None = None,
     grant_reason: str | None = None,
     reset_bank: bool = False,
+    load_grace_minutes: int | None = None,
+    max_session_minutes: int | None = None,
+    session_refresh_mode: str | None = None,
+    refresh_session_now: bool = False,
+    lockout_enabled: bool | None = None,
+    lockout_start: str | None = None,
+    lockout_end: str | None = None,
     parent_password: str | None = None,
     parent_authenticated: bool = False,
 ) -> dict[str, Any]:
@@ -1299,6 +1630,26 @@ def update_parent_settings(
             require_parent_password(parent_password, rec=rec)
         if enabled is not None:
             arc["enabled"] = bool(enabled)
+        if load_grace_minutes is not None:
+            arc["load_grace_minutes"] = max(0, min(5, int(load_grace_minutes)))
+        if max_session_minutes is not None:
+            arc["max_session_minutes"] = max(0, min(360, int(max_session_minutes)))
+        if session_refresh_mode is not None:
+            m_clean = str(session_refresh_mode).strip().lower()
+            if m_clean in ("daily", "cooldown_2h", "cooldown_4h", "cooldown_6h"):
+                arc["session_refresh_mode"] = m_clean
+        if refresh_session_now:
+            arc["session_seconds_used"] = 0.0
+            arc["session_last_play_ts"] = 0.0
+            arc.setdefault("history", []).append({"date": now_iso(), "kind": "parent_refresh_cap", "minutes": 0})
+        if lockout_enabled is not None:
+            arc["lockout_enabled"] = bool(lockout_enabled)
+        if lockout_start is not None:
+            sh, sm = _parse_hhmm(lockout_start, (20, 0))
+            arc["lockout_start"] = _fmt_hhmm(sh, sm)
+        if lockout_end is not None:
+            eh, em = _parse_hhmm(lockout_end, (7, 0))
+            arc["lockout_end"] = _fmt_hhmm(eh, em)
         if minutes_per_point is not None:
             arc["minutes_per_point"] = max(5, min(60, int(minutes_per_point)))
             arc["rules_customized"] = True
@@ -1382,25 +1733,57 @@ def update_parent_settings(
         return client_status(rec)
 
 
-def consume_game_seconds(elapsed_seconds: float, *, sandbox: bool = False, source: str = "fod") -> dict[str, Any]:
-    """Deducts active gameplay time (clamped per heartbeat) unless Parent Override is active."""
+def consume_game_seconds(
+    elapsed_seconds: float,
+    *,
+    sandbox: bool = False,
+    source: str = "fod",
+    now_ts: float | None = None,
+    now_dt: datetime.datetime | None = None,
+) -> dict[str, Any]:
+    """Deducts active gameplay time and enforces credits, max-session cap, and bedtime lockout."""
     use_s = max(0.0, min(12.0, float(elapsed_seconds)))
+    t_now = time.time() if now_ts is None else now_ts
+    dt = now_dt or datetime.datetime.fromtimestamp(t_now)
     with _STATE_LOCK:
         rec, arc = _active_record_and_arc(sandbox=sandbox)
-        if is_parent_override_active(arc):
+        if is_parent_override_active(arc, t_now):
             st = client_status(rec, sandbox=sandbox)
             st["expired"] = False
+            st["stop_reason"] = ""
             return st
-        before = float(arc["game_seconds_available"])
-        actual = min(before, use_s)
-        arc["game_seconds_available"] = max(0.0, before - actual)
+
+        limits_before = compute_play_limits(arc, now_ts=t_now, now_dt=dt)
+        if not limits_before["can_play"]:
+            st = client_status(rec, sandbox=sandbox)
+            st["expired"] = True
+            st["stop_reason"] = limits_before["play_block_reason"] or "no_credits"
+            return st
+
+        before_bank = float(arc["game_seconds_available"])
+        eff_before = float(limits_before["effective_playable_seconds"])
+        actual = min(before_bank, eff_before, use_s)
+        arc["game_seconds_available"] = max(0.0, before_bank - actual)
         arc["lifetime_game_seconds_played"] = float(arc.get("lifetime_game_seconds_played") or 0.0) + actual
-        if before > 0 and arc["game_seconds_available"] <= 0:
-            arc.setdefault("history", []).append({"date": now_iso(), "kind": f"finished_{source}", "minutes": 0})
+        arc["session_seconds_used"] = float(arc.get("session_seconds_used") or 0.0) + actual
+        arc["session_last_play_ts"] = t_now
+
+        limits_after = compute_play_limits(arc, now_ts=t_now, now_dt=dt)
+        stop_reason = ""
+        if not limits_after["can_play"] or limits_after["effective_playable_seconds"] < 1.0:
+            stop_reason = limits_after["play_block_reason"] or limits_after["limiting_factor"] or "no_credits"
+            hist_kind = (
+                f"bedtime_{source}"
+                if stop_reason == "bedtime_lockout"
+                else (f"cap_{source}" if stop_reason == "session_cap" else f"finished_{source}")
+            )
+            arc.setdefault("history", []).append({"date": now_iso(), "kind": hist_kind, "minutes": 0})
             arc["history"] = arc["history"][-40:]
+
         _persist(rec, arc, sandbox=sandbox)
         st = client_status(rec, sandbox=sandbox)
-        st["expired"] = st["game_seconds_available"] < 1.0
+        st["expired"] = bool(stop_reason)
+        st["stop_reason"] = stop_reason
         return st
 
 
@@ -1408,9 +1791,10 @@ def consume_game_seconds(elapsed_seconds: float, *, sandbox: bool = False, sourc
 
 
 def _minecraft_watchdog_loop() -> None:
-    global _MC_WARNED_ONE_MIN, _PARENT_SETUP_UNTIL
+    global _MC_WARNED_ONE_MIN, _PARENT_SETUP_UNTIL, _MC_GRACE_UNTIL, _MC_LAST_SESSION_END_AT
     last_tick = time.time()
     was_running = False
+    was_game_window = False
 
     while True:
         time.sleep(3.0)
@@ -1423,77 +1807,129 @@ def _minecraft_watchdog_loop() -> None:
 
         proc = minecraft_process_state()
         if not proc["any"]:
-            if was_running and now < _PARENT_SETUP_UNTIL:
-                # Parent closed launcher/game after setup — re-arm normal gating immediately!
-                _PARENT_SETUP_UNTIL = 0.0
+            if was_running:
+                if now < _PARENT_SETUP_UNTIL:
+                    # Parent closed launcher/game after setup — re-arm normal gating immediately!
+                    _PARENT_SETUP_UNTIL = 0.0
+                if was_game_window:
+                    _MC_LAST_SESSION_END_AT = now
             was_running = False
+            was_game_window = False
+            _MC_GRACE_UNTIL = 0.0
             _MC_WARNED_ONE_MIN = False
             continue
-
-        was_running = True
 
         with _STATE_LOCK:
             rec = load_learner()
             arc = ensure_arcade(rec)
             if is_parent_override_active(arc, now):
+                was_running = True
                 continue
 
             gate_java = bool(arc.get("gate_minecraft", True))
             gate_bed = bool(arc.get("gate_bedrock", True))
             bed_active = bool(proc.get("bedrock_running")) and gate_bed
-            java_active = bool(proc.get("java_running") or proc.get("launcher")) and gate_java
+            java_game_active = bool(proc.get("java_running")) and gate_java
+            java_any_active = bool(proc.get("java_running") or proc.get("launcher")) and gate_java
 
-            if not bed_active and not java_active:
+            if not bed_active and not java_any_active:
                 continue
 
-            enabled = bool(arc.get("enabled", True))
+            active_game_window = bed_active or java_game_active
+            if active_game_window and not was_game_window:
+                # Game window just opened (via Tutor or Desktop shortcut) -> arm full 2–3 min loading grace!
+                _arm_minecraft_load_grace(now, arc)
+            was_running = True
+            was_game_window = was_game_window or active_game_window
+
+            limits = compute_play_limits(arc, now_ts=now)
+            if not limits["can_play"]:
+                reason = limits["play_block_reason"]
+                if reason == "bedtime_lockout":
+                    _desktop_notify(
+                        "🌙 Quiet Hours Lockout!",
+                        limits["play_block_message"],
+                        urgent=True,
+                    )
+                elif reason == "session_cap":
+                    _desktop_notify(
+                        "⏱ Max Play Cap Reached!",
+                        limits["play_block_message"],
+                        urgent=True,
+                    )
+                elif reason != "disabled":
+                    _desktop_notify(
+                        "Minecraft Time Finished!",
+                        "Open Gemini Tutor and do some solid writing to earn your next Minecraft session.",
+                        urgent=True,
+                    )
+                stop_minecraft(close_bedrock=bed_active, close_java=java_any_active)
+                continue
+
+            # Never deduct credits while only the Java launcher is downloading/open OR during the loading grace!
+            if not active_game_window:
+                continue
+            if now < _MC_GRACE_UNTIL:
+                continue
+
             avail = float(arc.get("game_seconds_available") or 0.0)
+            eff = float(limits["effective_playable_seconds"])
+            actual = min(avail, eff, dt)
+            avail = max(0.0, avail - actual)
+            arc["game_seconds_available"] = avail
+            arc["lifetime_game_seconds_played"] = float(arc.get("lifetime_game_seconds_played") or 0.0) + actual
+            arc["session_seconds_used"] = float(arc.get("session_seconds_used") or 0.0) + actual
+            arc["session_last_play_ts"] = now
 
-            if not enabled:
-                stop_minecraft(close_bedrock=bed_active, close_java=java_active)
-                continue
+            limits_after = compute_play_limits(arc, now_ts=now)
+            eff_after = float(limits_after["effective_playable_seconds"])
+            lim_factor = limits_after["limiting_factor"]
 
-            if avail <= 0.5:
-                _desktop_notify(
-                    "Minecraft Time Finished!",
-                    "Open Gemini Tutor and do some solid writing to earn your next Minecraft session.",
-                    urgent=True,
-                )
-                stop_minecraft(close_bedrock=bed_active, close_java=java_active)
-                continue
-
-            # Give up to 30s of asset/launcher boot grace before the Java/Bedrock game window opens
-            active_game_window = bool(proc.get("bedrock_running") and gate_bed) or bool(proc.get("java_running") and gate_java)
-            in_boot_grace = (not active_game_window) and (now - _MC_LAUNCHED_AT < 30.0)
-            if not in_boot_grace:
-                actual = min(avail, dt)
-                avail = max(0.0, avail - actual)
-                arc["game_seconds_available"] = avail
-                arc["lifetime_game_seconds_played"] = float(arc.get("lifetime_game_seconds_played") or 0.0) + actual
-
-                if 0.5 < avail <= 60.0 and not _MC_WARNED_ONE_MIN:
-                    _MC_WARNED_ONE_MIN = True
+            if 0.5 < eff_after <= 60.0 and not _MC_WARNED_ONE_MIN:
+                _MC_WARNED_ONE_MIN = True
+                if lim_factor == "bedtime_lockout":
+                    _desktop_notify(
+                        f"🌙 1 Minute Until {limits_after['lockout']['start_label']} Bedtime Lockout!",
+                        "Press Esc → Save & Quit now — your remaining Minecraft credits stay safely banked!",
+                        urgent=True,
+                    )
+                elif lim_factor == "session_cap":
+                    _desktop_notify(
+                        "⏱ 1 Minute Left in Play Session Cap!",
+                        "Press Esc → Save & Quit now — your extra banked credits stay safely saved!",
+                        urgent=True,
+                    )
+                else:
                     _desktop_notify(
                         "⏱ 1 Minute of Minecraft Left!",
                         "Press Esc → Save & Quit now so your world is safely saved!",
                         urgent=True,
                     )
 
-                if avail <= 0.5:
+            if not limits_after["can_play"] or eff_after <= 0.5:
+                stop_why = limits_after["play_block_reason"] or lim_factor
+                kind_base = "minecraft_bedrock" if bed_active and not java_any_active else "minecraft"
+                if stop_why == "bedtime_lockout":
+                    hist_k = f"bedtime_{kind_base}"
+                    title = "🌙 Bedtime Lockout Started!"
+                    body = limits_after["play_block_message"] or "Quiet hours started — your remaining credits stay safely banked!"
+                elif stop_why == "session_cap":
+                    hist_k = f"cap_{kind_base}"
+                    title = "⏱ Play Session Cap Reached!"
+                    body = limits_after["play_block_message"] or "Great playing! Your extra credits stay safely banked until refresh."
+                else:
                     arc["game_seconds_available"] = 0.0
-                    kind_tag = "finished_minecraft_bedrock" if bed_active and not java_active else "finished_minecraft"
-                    arc.setdefault("history", []).append({"date": now_iso(), "kind": kind_tag, "minutes": 0})
-                    arc["history"] = arc["history"][-40:]
-                    save_learner(rec)
-                    _desktop_notify(
-                        "⛏️ Minecraft Time Is Up!",
-                        "Great playing! Head back to Gemini Tutor to earn more gaming time.",
-                        urgent=True,
-                    )
-                    stop_minecraft(close_bedrock=bed_active, close_java=java_active)
-                    continue
-
+                    hist_k = f"finished_{kind_base}"
+                    title = "⛏️ Minecraft Time Is Up!"
+                    body = "Great playing! Head back to Gemini Tutor to earn more gaming time."
+                arc.setdefault("history", []).append({"date": now_iso(), "kind": hist_k, "minutes": 0})
+                arc["history"] = arc["history"][-40:]
                 save_learner(rec)
+                _desktop_notify(title, body, urgent=True)
+                stop_minecraft(close_bedrock=bed_active, close_java=java_any_active)
+                continue
+
+            save_learner(rec)
 
 
 def start_background_watchdog() -> None:

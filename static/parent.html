@@ -863,6 +863,9 @@
           if (h.kind === "parent_override") return `<li>${dt} — Parent unlocked Free Play override (<b>${h.minutes} min</b>)</li>`;
           if (h.kind === "parent_override_indefinite") return `<li>${dt} — Parent unlocked Free Play override (until turned off)</li>`;
           if (h.kind === "parent_override_off") return `<li>${dt} — Parent ended Free Play override</li>`;
+          if (h.kind === "parent_refresh_cap") return `<li>${dt} — Parent refreshed play session cap</li>`;
+          if (h.kind.startsWith("bedtime_")) return `<li>${dt} — Stopped for quiet-hours lockout (remaining credits saved)</li>`;
+          if (h.kind.startsWith("cap_")) return `<li>${dt} — Reached max play session cap (remaining credits saved)</li>`;
           if (h.kind === "finished_minecraft_bedrock") return `<li>${dt} — Finished Minecraft Bedrock play session</li>`;
           if (h.kind === "finished_minecraft") return `<li>${dt} — Finished Minecraft play session</li>`;
           if (h.kind === "finished_fod") return `<li>${dt} — Finished Fists of Doom play session</li>`;
@@ -949,6 +952,48 @@
               <div id="arcRulePreview" class="muted" style="font-size:.88rem;margin-bottom:12px">
                 Every <b>${mpp} min</b> of active solid writing earns <b>1 point</b> (saved across sessions). Reaching <b>${ptu} point${ptu === 1 ? "" : "s"} (${mpp * ptu} min solid work)</b> unlocks <b>${rgm} min</b> of game time (<b>1 min solid work = ${fmtRatio(mpp, ptu, rgm)} min gaming</b>).
               </div>
+
+              <div style="margin:12px 0;padding:12px 14px;border-radius:14px;background:var(--s2);border:1px solid var(--line)">
+                <div style="font-weight:500;margin-bottom:8px">🛡️ Play Limits, Loading Grace &amp; Quiet Hours</div>
+                <div class="row" style="flex-wrap:wrap;gap:8px;margin-bottom:8px">
+                  <label style="flex:1;min-width:130px">Minecraft loading grace (min)
+                    <input type="number" id="arcLoadGrace" min="0" max="5" value="${A.load_grace_minutes ?? 3}" />
+                  </label>
+                  <label style="flex:1;min-width:140px">Max play cap (min · 0=off)
+                    <input type="number" id="arcMaxSess" min="0" max="360" value="${A.max_session_minutes ?? 90}" />
+                  </label>
+                  <label style="flex:1;min-width:155px">Cap refreshes
+                    <select id="arcRefreshMode">
+                      <option value="daily" ${(A.session_refresh_mode || "daily") === "daily" ? "selected" : ""}>Every morning (daily)</option>
+                      <option value="cooldown_2h" ${A.session_refresh_mode === "cooldown_2h" ? "selected" : ""}>After 2-hour break</option>
+                      <option value="cooldown_4h" ${A.session_refresh_mode === "cooldown_4h" ? "selected" : ""}>After 4-hour break</option>
+                      <option value="cooldown_6h" ${A.session_refresh_mode === "cooldown_6h" ? "selected" : ""}>After 6-hour break</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:10px;font-size:.82rem">
+                  <span class="muted">
+                    Played this window: <b>${fmtMinSec(A.session_seconds_used || 0)}</b>${(A.max_session_minutes ?? 90) > 0 ? ` / ${A.max_session_minutes ?? 90}m` : " (no cap)"}${A.session_cap_reached ? ` · <span class="warn">Cap reached</span>` : ""}
+                  </span>
+                  <button type="button" class="ghost" id="arcRefreshCapBtn" style="font-size:.78rem;padding:4px 10px">↻ Refresh Cap Now</button>
+                </div>
+                <label style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+                  <input type="checkbox" id="arcLockoutEn" style="width:auto" ${A.lockout_enabled !== false ? "checked" : ""} />
+                  <span>Quiet-hours / bedtime lockout (no play even with credits unless Parent Override is ON)</span>
+                </label>
+                <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">
+                  <label style="min-width:130px">Lockout starts
+                    <input type="time" id="arcLockoutStart" value="${esc(A.lockout_start || "20:00")}" />
+                  </label>
+                  <label style="min-width:130px">Unlocks at
+                    <input type="time" id="arcLockoutEnd" value="${esc(A.lockout_end || "07:00")}" />
+                  </label>
+                  <span class="${A.lockout_active ? "warn" : "ok"}" style="font-size:.82rem;align-self:flex-end;padding-bottom:6px">
+                    ${A.lockout_enabled === false ? "Lockout off" : (A.lockout_active ? `🌙 Active now (until ${esc(A.lockout_end_label || "7:00 AM")})` : `✓ Open until ${esc(A.lockout_start_label || "8:00 PM")}`)}
+                  </span>
+                </div>
+              </div>
+
               ${A.minecraft_bedrock_installed ? `
                 <label style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
                   <input type="checkbox" id="arcGateBedrock" style="width:auto" ${A.gate_bedrock !== false ? "checked" : ""} />
@@ -1035,6 +1080,12 @@
             minutes_per_point: Number($("arcMpp").value) || 15,
             points_to_unlock: Number($("arcPtu").value) || 1,
             reward_game_minutes: Number($("arcRgm").value) || 30,
+            load_grace_minutes: $("arcLoadGrace") ? Math.max(0, Math.min(5, Number($("arcLoadGrace").value) || 0)) : undefined,
+            max_session_minutes: $("arcMaxSess") ? Math.max(0, Math.min(360, Number($("arcMaxSess").value) || 0)) : undefined,
+            session_refresh_mode: $("arcRefreshMode") ? $("arcRefreshMode").value : undefined,
+            lockout_enabled: $("arcLockoutEn") ? $("arcLockoutEn").checked : undefined,
+            lockout_start: $("arcLockoutStart") ? $("arcLockoutStart").value : undefined,
+            lockout_end: $("arcLockoutEnd") ? $("arcLockoutEnd").value : undefined,
             lock_standalone: $("arcLockFod") ? $("arcLockFod").checked : undefined,
             gate_minecraft: $("arcGateMc") ? $("arcGateMc").checked : undefined,
             gate_bedrock: $("arcGateBedrock") ? $("arcGateBedrock").checked : undefined,
@@ -1042,6 +1093,12 @@
           });
           if (res) { $("arcMsg").textContent = "Saved."; loadAll(); }
         };
+        if ($("arcRefreshCapBtn")) {
+          $("arcRefreshCapBtn").onclick = async () => {
+            const res = await postParentArcade("/api/arcade/settings", { refresh_session_now: true });
+            if (res) loadAll();
+          };
+        }
         const adjustTime = async (deltaMins) => {
           const reason = ($("arcGrantReason")?.value || "").trim();
           const res = await postParentArcade("/api/arcade/settings", { grant_minutes: deltaMins, grant_reason: reason });
