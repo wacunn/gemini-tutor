@@ -235,20 +235,8 @@
         </div>
         <div id="poStatusBar" class="muted" style="font-size:.86rem;margin-bottom:10px"></div>
 
-        <!-- First-time password setup -->
-        <div id="poSetupView" hidden>
-          <p class="muted" style="font-size:.88rem;margin:0 0 10px">
-            Set a Parent Password (4+ characters) to add bonus Minecraft time or test-launch Minecraft without your child unlocking it.
-          </p>
-          <input id="poNewPw" type="password" class="po-input" placeholder="New parent password (4+ chars)" autocomplete="new-password" />
-          <input id="poConfirmPw" type="password" class="po-input" placeholder="Confirm password" autocomplete="new-password" />
-          <div class="po-row" style="margin-top:8px">
-            <button type="button" class="btn-primary" id="poSavePwBtn">Set Parent Password</button>
-          </div>
-        </div>
-
-        <!-- Unlock gate -->
-        <div id="poUnlockView" hidden>
+        <!-- Unlock gate (always locked — never displays default password on kid screen) -->
+        <div id="poUnlockView">
           <p class="muted" style="font-size:.88rem;margin:0 0 10px">
             Enter Parent Password to add bonus time, enable Free Play, or open Minecraft to check the install.
           </p>
@@ -288,6 +276,18 @@
               <button type="button" class="pill-btn" id="poEndOverrideBtn" data-po-override="off" hidden style="border-color:#f28b82;color:#f28b82">🔒 End Override</button>
             </div>
           </div>
+
+          <div class="po-section">
+            <div class="po-row" style="justify-content:space-between">
+              <span class="po-label" style="margin:0">🔑 Parent Password</span>
+              <button type="button" class="text-btn" id="poToggleChgPwBtn" style="font-size:.82rem">Change password…</button>
+            </div>
+            <div id="poChgPwBox" hidden style="margin-top:8px">
+              <input id="poNewPw" type="password" class="po-input" placeholder="New password (4+ chars)" autocomplete="new-password" />
+              <input id="poConfirmPw" type="password" class="po-input" placeholder="Confirm new password" autocomplete="new-password" />
+              <button type="button" class="btn-primary" id="poSavePwBtn">Update Password</button>
+            </div>
+          </div>
         </div>
 
         <div id="poMsg" style="font-size:.86rem;min-height:1.2em;margin-top:8px"></div>
@@ -295,6 +295,6 @@
     </div>
   </div>
 
-  <script type="module" src="/static/app.js?v=192"></script>
+  <script type="module" src="/static/app.js?v=193"></script>
 </body>
 </html>

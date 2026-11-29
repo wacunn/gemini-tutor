@@ -1171,7 +1171,8 @@ def client_status(rec: dict[str, Any] | None = None, *, sandbox: bool = False, p
         "parent_override_active": override_active,
         "parent_override_until": ov_raw,
         "parent_override_remaining_seconds": ov_rem_sec,
-        "has_parent_password": has_parent_password(arc),
+        "has_parent_password": True,
+        "using_default_parent_password": not has_custom_parent_password(arc),
         "minecraft_instance": str(arc.get("minecraft_instance") or ""),
         "minecraft_instances": mc_inst["instances"],
         "minecraft_default_instance": mc_inst["default_id"],
@@ -1196,6 +1197,9 @@ def client_status(rec: dict[str, Any] | None = None, *, sandbox: bool = False, p
     }
 
 
+DEFAULT_PARENT_PASSWORD = "password"
+
+
 class ParentAuthError(PermissionError):
     """Raised when a privileged parent override/time action is missing or fails password verification."""
 
@@ -1209,18 +1213,23 @@ def _hash_parent_password(password: str, salt_hex: str) -> str:
     ).hex()
 
 
-def has_parent_password(arc: dict[str, Any] | None) -> bool:
+def has_custom_parent_password(arc: dict[str, Any] | None) -> bool:
     if not isinstance(arc, dict):
         return False
     return bool(str(arc.get("parent_pin_hash") or "").strip() and str(arc.get("parent_pin_salt") or "").strip())
 
 
+def has_parent_password(arc: dict[str, Any] | None) -> bool:
+    # Always protected: defaults to "password" until changed by the parent.
+    return True
+
+
 def verify_parent_password(arc: dict[str, Any] | None, password: str | None) -> bool:
-    if not has_parent_password(arc):
-        return True
     pw = (password or "").strip()
     if not pw:
         return False
+    if not has_custom_parent_password(arc):
+        return hmac.compare_digest(pw, DEFAULT_PARENT_PASSWORD)
     try:
         expected = str(arc["parent_pin_hash"])
         computed = _hash_parent_password(pw, str(arc["parent_pin_salt"]))
@@ -1232,8 +1241,6 @@ def verify_parent_password(arc: dict[str, Any] | None, password: str | None) -> 
 def require_parent_password(password: str | None, *, rec: dict[str, Any] | None = None) -> None:
     r = rec if rec is not None else load_learner()
     arc = ensure_arcade(r)
-    if not has_parent_password(arc):
-        return
     if not (password or "").strip():
         raise ParentAuthError("Parent password required.")
     if not verify_parent_password(arc, password):
@@ -1241,14 +1248,14 @@ def require_parent_password(password: str | None, *, rec: dict[str, Any] | None 
 
 
 def set_parent_password(new_password: str, current_password: str = "") -> dict[str, Any]:
-    """Sets or updates the salted parent override password (min 4 chars)."""
+    """Updates the salted parent override password (always requires current password; default is 'password')."""
     pw_new = (new_password or "").strip()
     if len(pw_new) < 4:
         raise ValueError("Parent password must be at least 4 characters.")
     with _STATE_LOCK:
         rec = load_learner()
         arc = ensure_arcade(rec)
-        if has_parent_password(arc) and not verify_parent_password(arc, current_password):
+        if not verify_parent_password(arc, current_password):
             raise ParentAuthError("Current parent password is incorrect.")
         salt_hex = secrets.token_hex(16)
         arc["parent_pin_salt"] = salt_hex
@@ -1256,7 +1263,12 @@ def set_parent_password(new_password: str, current_password: str = "") -> dict[s
         arc.setdefault("history", []).append({"date": now_iso(), "kind": "parent_password_updated", "minutes": 0})
         arc["history"] = arc["history"][-40:]
         save_learner(rec)
-        return {"ok": True, "has_parent_password": True, "arcade": client_status(rec)}
+        return {
+            "ok": True,
+            "has_parent_password": True,
+            "using_default_parent_password": False,
+            "arcade": client_status(rec),
+        }
 
 
 def update_parent_settings(

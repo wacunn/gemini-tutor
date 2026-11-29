@@ -775,47 +775,38 @@
           return Number.isInteger(r) ? `${r}` : r.toFixed(1).replace(/\.0$/, "");
         };
 
-        const hasPw = !!A.has_parent_password;
-        const isUnlocked = !hasPw || !!parentAuthPw;
-        const pwBarHtml = !hasPw
-          ? `<div class="card" style="margin-bottom:12px;border:1px solid rgba(251,191,36,0.45)">
-              <h3 style="margin:0 0 4px">🔐 Set a Parent Override Password</h3>
-              <div class="muted" style="font-size:.85rem;margin-bottom:8px">Protect Minecraft bonus time, Free Play overrides, and Parent Setup with a password so your child can't unlock time on their own.</div>
+        const usingDefaultPw = !!A.using_default_parent_password;
+        const isUnlocked = !!parentAuthPw;
+        const pwBarHtml = !isUnlocked
+          ? `<div class="card" style="margin-bottom:12px;border:1px solid rgba(138,180,248,0.45)">
+              <h3 style="margin:0 0 4px">🔒 Minecraft Controls Locked (Parent Password Required)</h3>
+              <div class="muted" style="font-size:.85rem;margin-bottom:8px">
+                Enter your Parent Password to add bonus time, enable Free Play, change rules, change password, or test-open Minecraft.${usingDefaultPw ? ` <span>(Default password is <code>password</code> until you change it.)</span>` : ""}
+              </div>
               <div class="row" style="flex-wrap:wrap;gap:8px">
-                <input type="password" id="arcNewPw" placeholder="New password (4+ chars)" style="max-width:220px" autocomplete="new-password" />
-                <input type="password" id="arcNewPw2" placeholder="Confirm password" style="max-width:220px" autocomplete="new-password" />
-                <button type="button" id="arcSetPwBtn">Set Parent Password</button>
+                <input type="password" id="arcUnlockPw" placeholder="Enter parent password" style="max-width:240px" autocomplete="current-password" />
+                <button type="button" id="arcUnlockPwBtn">Unlock Controls</button>
                 <span id="arcPwMsg" class="muted" style="font-size:.85rem"></span>
               </div>
             </div>`
-          : (!isUnlocked
-            ? `<div class="card" style="margin-bottom:12px;border:1px solid rgba(138,180,248,0.45)">
-                <h3 style="margin:0 0 4px">🔒 Minecraft Controls Locked (Parent Password Required)</h3>
-                <div class="muted" style="font-size:.85rem;margin-bottom:8px">Enter your Parent Password to add bonus time, enable Free Play, change rules, or test-open Minecraft.</div>
-                <div class="row" style="flex-wrap:wrap;gap:8px">
-                  <input type="password" id="arcUnlockPw" placeholder="Enter parent password" style="max-width:240px" autocomplete="current-password" />
-                  <button type="button" id="arcUnlockPwBtn">Unlock Controls</button>
-                  <span id="arcPwMsg" class="muted" style="font-size:.85rem"></span>
+          : `<div class="card" style="margin-bottom:12px;border:1px solid rgba(129,201,149,0.45)">
+              <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+                <div>
+                  <b class="ok">🔓 Parent Override Controls Unlocked</b>
+                  <span class="muted" style="font-size:.84rem"> (this tab only · ${usingDefaultPw ? "using default password — change anytime or keep as-is" : "custom password active"})</span>
                 </div>
-              </div>`
-            : `<div class="card" style="margin-bottom:12px;border:1px solid rgba(129,201,149,0.45)">
-                <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-                  <div>
-                    <b class="ok">🔓 Parent Override Controls Unlocked</b>
-                    <span class="muted" style="font-size:.84rem"> (this browser tab only — click Lock Now when done)</span>
-                  </div>
-                  <div class="row" style="gap:6px">
-                    <button type="button" class="ghost" id="arcToggleChgPwBtn" style="font-size:.82rem;padding:5px 10px">Change Password</button>
-                    <button type="button" id="arcLockNowBtn" style="font-size:.82rem;padding:5px 12px">🔒 Lock Now</button>
-                  </div>
+                <div class="row" style="gap:6px">
+                  <button type="button" class="ghost" id="arcToggleChgPwBtn" style="font-size:.82rem;padding:5px 10px">Change Password</button>
+                  <button type="button" id="arcLockNowBtn" style="font-size:.82rem;padding:5px 12px">🔒 Lock Now</button>
                 </div>
-                <div id="arcChgPwRow" hidden style="margin-top:10px" class="row">
-                  <input type="password" id="arcChgNewPw" placeholder="New password (4+ chars)" style="max-width:220px" autocomplete="new-password" />
-                  <input type="password" id="arcChgNewPw2" placeholder="Confirm new password" style="max-width:220px" autocomplete="new-password" />
-                  <button type="button" id="arcChgSaveBtn">Save New Password</button>
-                  <span id="arcPwMsg" class="muted" style="font-size:.85rem"></span>
-                </div>
-              </div>`);
+              </div>
+              <div id="arcChgPwRow" hidden style="margin-top:10px" class="row">
+                <input type="password" id="arcChgNewPw" placeholder="New password (4+ chars)" style="max-width:220px" autocomplete="new-password" />
+                <input type="password" id="arcChgNewPw2" placeholder="Confirm new password" style="max-width:220px" autocomplete="new-password" />
+                <button type="button" id="arcChgSaveBtn">Save New Password</button>
+                <span id="arcPwMsg" class="muted" style="font-size:.85rem"></span>
+              </div>
+            </div>`;
 
         box.innerHTML = `
           ${pwBarHtml}
@@ -941,7 +932,7 @@
         });
 
         const postParentArcade = async (url, payload) => {
-          if (hasPw && !parentAuthPw) {
+          if (!parentAuthPw) {
             if ($("arcPwMsg")) { $("arcPwMsg").textContent = "Enter your Parent Password above to unlock first."; $("arcPwMsg").className = "bad"; }
             if ($("arcMsg")) $("arcMsg").textContent = "Locked — enter Parent Password above first.";
             $("arcUnlockPw")?.focus();

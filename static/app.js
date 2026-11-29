@@ -2703,7 +2703,6 @@ function setPoMsg(text, isErr = false) {
 
 function renderPoModalState() {
   const arc = state.arcade || {};
-  const hasPw = !!arc.has_parent_password;
   const avail = Number(arc.game_seconds_available) || 0;
   const earned = Number(arc.earned_towards_bucket_seconds) || 0;
   const bucketMin = Number(arc.bucket_minutes || arc.reward_game_minutes) || 30;
@@ -2712,12 +2711,9 @@ function renderPoModalState() {
     bar.textContent = `Banked playable: ${fmtClock(avail)} · Live countup: ${fmtClock(earned)} / ${bucketMin}m${arc.parent_override_active ? " · 🔓 Free Play ON" : ""}`;
   }
 
-  const showSetup = !hasPw;
-  const showUnlock = hasPw && !poVerifiedPw;
-  const showControls = hasPw && !!poVerifiedPw;
-  if ($("poSetupView")) $("poSetupView").hidden = !showSetup;
-  if ($("poUnlockView")) $("poUnlockView").hidden = !showUnlock;
-  if ($("poControlsView")) $("poControlsView").hidden = !showControls;
+  const unlocked = !!poVerifiedPw;
+  if ($("poUnlockView")) $("poUnlockView").hidden = unlocked;
+  if ($("poControlsView")) $("poControlsView").hidden = !unlocked;
   if ($("poEndOverrideBtn")) $("poEndOverrideBtn").hidden = !arc.parent_override_active;
 
   const mcSec = $("poTestMcSection");
@@ -2770,6 +2766,7 @@ async function openParentOverrideModal() {
   if ($("poNewPw")) $("poNewPw").value = "";
   if ($("poConfirmPw")) $("poConfirmPw").value = "";
   if ($("poUnlockPw")) $("poUnlockPw").value = "";
+  if ($("poChgPwBox")) $("poChgPwBox").hidden = true;
   setPoMsg("");
   try {
     const st = await (await fetch("/api/arcade/status?sandbox=0")).json();
@@ -2779,8 +2776,7 @@ async function openParentOverrideModal() {
   modal.hidden = false;
   renderPoModalState();
   setTimeout(() => {
-    if (!$("poSetupView")?.hidden) $("poNewPw")?.focus();
-    else if (!$("poUnlockView")?.hidden) $("poUnlockPw")?.focus();
+    $("poUnlockPw")?.focus();
   }, 40);
 }
 
@@ -2789,6 +2785,7 @@ function closeParentOverrideModal() {
   if ($("poNewPw")) $("poNewPw").value = "";
   if ($("poConfirmPw")) $("poConfirmPw").value = "";
   if ($("poUnlockPw")) $("poUnlockPw").value = "";
+  if ($("poChgPwBox")) $("poChgPwBox").hidden = true;
   setPoMsg("");
   if ($("parentOverrideModal")) $("parentOverrideModal").hidden = true;
 }
@@ -2828,6 +2825,15 @@ async function poPostSettings(payload, okMsg) {
     });
   }
 
+  if ($("poToggleChgPwBtn")) {
+    $("poToggleChgPwBtn").onclick = () => {
+      const box = $("poChgPwBox");
+      if (box) {
+        box.hidden = !box.hidden;
+        if (!box.hidden) $("poNewPw")?.focus();
+      }
+    };
+  }
   const doSavePw = async () => {
     const p1 = ($("poNewPw")?.value || "").trim();
     const p2 = ($("poConfirmPw")?.value || "").trim();
@@ -2836,7 +2842,7 @@ async function poPostSettings(payload, okMsg) {
     const r = await fetch("/api/arcade/parent-password", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ new_password: p1 }),
+      body: JSON.stringify({ new_password: p1, current_password: poVerifiedPw }),
     });
     if (!r.ok) {
       let errTxt = await r.text();
@@ -2848,8 +2854,9 @@ async function poPostSettings(payload, okMsg) {
     poVerifiedPw = p1;
     if ($("poNewPw")) $("poNewPw").value = "";
     if ($("poConfirmPw")) $("poConfirmPw").value = "";
+    if ($("poChgPwBox")) $("poChgPwBox").hidden = true;
     renderPoModalState();
-    setPoMsg("✓ Parent Password saved & unlocked!");
+    setPoMsg("✓ Parent Password updated!");
   };
   if ($("poSavePwBtn")) $("poSavePwBtn").onclick = doSavePw;
   if ($("poConfirmPw")) $("poConfirmPw").addEventListener("keydown", (e) => { if (e.key === "Enter") doSavePw(); });

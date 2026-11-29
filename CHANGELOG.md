@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.3
+- **🔑 Default Parent Password (`password`) & Mandatory Current-Password Reset (`tutor/arcade.py`, `static/index.html`, `static/app.js`, `static/parent.html`):**
+  - Parent Override is now locked out of the box using the default password `password` until changed (parents can keep `password` as-is or change it anytime).
+  - Changing/resetting the password always requires the current password (`password` initially, or the custom password once updated) so a child cannot hijack or reset it.
+  - Added an inline **Change password…** control inside the unlocked Studio `🔐` modal (without displaying the default password on the child-facing screen; `/parent` reminds parents when the default password is still active).
+
 ## 1.9.2
 - **🔐 Password-Protected Parent Override, Custom Bonus Time & Check-Install Launch (`tutor/arcade.py`, `server.py`, `static/index.html`, `static/style.css`, `static/app.js`, `static/parent.html`):**
   - **Salted PBKDF2-SHA256 Parent Password**: Added secure server-side Parent Password storage (`POST /api/arcade/parent-password`, `POST /api/arcade/parent-password/verify`) that locks all Minecraft bonus time, Free Play overrides, conversion rule edits, and `Check Install` launches behind HTTP 403 server-side verification (hash/salt stripped from `/api/parent` responses; password never persisted in browser `localStorage`).
