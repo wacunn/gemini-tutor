@@ -3299,6 +3299,38 @@ $("saReturnHubBtn").onclick = () => loadHub();
   syncUi();
 })();
 
+(function initSaFullscreen() {
+  const btn = $("saFsBtn");
+  if (!btn) return;
+  const setFsUi = (fs) => {
+    btn.classList.toggle("on", !!fs);
+    btn.setAttribute("aria-pressed", String(!!fs));
+    btn.title = fs ? "Exit Fullscreen (F11 / Esc)" : "Fullscreen (hide Windows taskbar · F11)";
+  };
+  btn.onclick = () => {
+    if (EMBEDDED && window.parent && window.parent !== window) {
+      window.parent.postMessage({ __toggleFullscreen: true }, "*");
+      return;
+    }
+    const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    if (isFs) {
+      const fn = document.exitFullscreen || document.webkitExitFullscreen;
+      if (typeof fn === "function") try { fn.call(document).catch?.(() => {}); } catch (_) {}
+    } else {
+      const el = document.documentElement;
+      const fn = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (typeof fn === "function") try { fn.call(el).catch?.(() => {}); } catch (_) {}
+    }
+  };
+  document.addEventListener("fullscreenchange", () => setFsUi(!!document.fullscreenElement));
+  document.addEventListener("webkitfullscreenchange", () => setFsUi(!!document.webkitFullscreenElement));
+  window.addEventListener("message", (e) => {
+    if (e.data && typeof e.data === "object" && "__fsState" in e.data) {
+      setFsUi(!!e.data.__fsState);
+    }
+  });
+})();
+
 loadHub().then(() => {
   if (START_GAME) startGame(START_GAME, $("saUseAi").checked);
 });

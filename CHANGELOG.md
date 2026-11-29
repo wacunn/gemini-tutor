@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.1
+- **✍️ Compact 1-Line Bottom Pen Dock (`static/index.html`, `static/style.css`, `static/app.js`):**
+  - Replaced the giant dark 50%-screen pen modal with a **sleek non-blocking 1-line bottom dock** (~16% of screen height) so the comic panels, art, and prompt stay 100% bright and visible above while writing with the stylus.
+  - Added a 1-tap **`＋ 2 Lines` / `－ 1 Line`** toggle right on the pen toolbar (preserving existing strokes seamlessly if a longer sentence needs a second line) and tightened stylus ink thickness (`1.7–4.5px`) for crisp smaller handwriting.
+- **🖥️ Borderless Fullscreen / Hidden Windows Taskbar (`launch.py`, `static/index.html`, `static/app.js`, `static/skill_arcade.html`, `static/skill_arcade.js`):**
+  - Added `--start-fullscreen` to Windows Chrome/Edge launch in `launch.py` so the Windows taskbar and window chrome disappear automatically on launch (`F11` exits anytime).
+  - Added a 1-tap **`⛶`** Fullscreen toggle button to both the **Studio** and **Starblade Arcade** top bars, and auto-entered fullscreen when clicking **🕹️ Starblade Arcade** so the taskbar stays out of the way while playing.
+
 ## 1.9.0
 - **🍁 Full Ontario Grade 2 Language (2023) Curriculum & Adaptive Grade-Minus-One Placement Engine (`curriculum/ontario_language_g2.md`, `curriculum/targets.md`, `tutor/curriculum_tracker.py`, `tutor/spelling_srs.py`, `tutor/skill_games.py`, `tutor/prompt.py`, `tutor/review.py`, `server.py`, `static/skill_arcade.js`, `static/parent.html`):**
   - **Complete Ontario Grade 2 Language (2023) Requirements**: Added full Grade 2 Strands B1–B3, C1–C3, and D1–D3 documentation, 6 tracked Grade 2 Foundation Prerequisite expectations (`G2_B2.1_2_phonics`, `G2_B2.3_inflections`, `G2_B3.1_sentence_types`, `G2_B3.2_core_grammar`, `G2_B3.3_caps_lists`, `G2_C1_3_sequence_infer`), 14 curated Grade 2 B2.1–B2.3 spelling units in `spelling_srs.py`, and Grade 2 bridge items across Starblade Arcade banks.

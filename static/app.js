@@ -784,6 +784,7 @@ const pen = {
   pointerType: "unknown",
   prompt: "",
   tool: "pen",
+  rows: 1,
   spot: null,
   w: 0,
   h: 0,
@@ -813,13 +814,13 @@ function setPenTool(tool) {
   if (c) c.style.cursor = pen.tool === "erase" ? "cell" : "crosshair";
 }
 
-function drawPrimaryLinesOn(ctx, w, h, spot) {
+function drawPrimaryLinesOn(ctx, w, h, spot, rowsCount = pen.rows) {
   ctx.save();
   ctx.fillStyle = "#fbfaf7";
   ctx.fillRect(0, 0, w, h);
 
   // Subtle pink left margin rule like real primary composition paper
-  const marginX = 56;
+  const marginX = 48;
   ctx.strokeStyle = "rgba(226, 145, 155, 0.45)";
   ctx.lineWidth = 1.2;
   ctx.setLineDash([]);
@@ -828,11 +829,15 @@ function drawPrimaryLinesOn(ctx, w, h, spot) {
   ctx.lineTo(marginX, h);
   ctx.stroke();
 
-  const rows = [
-    { top: h * 0.10, bot: h * 0.46 },
-    { top: h * 0.56, bot: h * 0.92 },
-  ];
-  ctx.font = "500 11px 'Google Sans Text', -apple-system, sans-serif";
+  const rows = rowsCount === 2
+    ? [
+      { top: h * 0.09, bot: h * 0.46 },
+      { top: h * 0.55, bot: h * 0.92 },
+    ]
+    : [
+      { top: h * 0.14, bot: h * 0.88 },
+    ];
+  ctx.font = "500 10px 'Google Sans Text', -apple-system, sans-serif";
   ctx.textBaseline = "middle";
 
   for (const r of rows) {
@@ -906,47 +911,91 @@ function drawPrimaryLinesOn(ctx, w, h, spot) {
   ctx.restore();
 }
 
-function openPen(prompt, opts = {}) {
-  begin();
-  coverWordCard();
-  const keep = !!(opts && opts.keepStrokes && pen.strokes > 0);
-  let savedBitmap = null;
+function closePen() {
+  $("penSheet").hidden = true;
+  document.body.classList.remove("pen-open", "pen-two-lines");
+}
+
+function resizePenCanvas({ preserveBitmap = null, preserveOldH = 0 } = {}) {
   const c = $("penCanvas");
   const gc = $("penGuideCanvas");
-  if (keep && c.width > 0 && c.height > 0) {
-    savedBitmap = document.createElement("canvas");
-    savedBitmap.width = c.width;
-    savedBitmap.height = c.height;
-    savedBitmap.getContext("2d").drawImage(c, 0, 0);
-  }
-  $("penSheet").hidden = false;
-  $("penPrompt").textContent = prompt || "Write here";
-  pen.prompt = prompt || "";
-  pen.spot = (opts && opts.spot) || null;
+  if (!c || !gc) return;
   const r = c.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
   pen.w = r.width;
   pen.h = r.height;
   pen.dpr = dpr;
 
-  gc.width = r.width * dpr;
-  gc.height = r.height * dpr;
+  gc.width = Math.max(1, Math.round(r.width * dpr));
+  gc.height = Math.max(1, Math.round(r.height * dpr));
   pen.gctx = gc.getContext("2d");
   pen.gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawPrimaryLinesOn(pen.gctx, r.width, r.height, pen.spot);
+  drawPrimaryLinesOn(pen.gctx, r.width, r.height, pen.spot, pen.rows);
 
-  c.width = r.width * dpr;
-  c.height = r.height * dpr;
+  c.width = Math.max(1, Math.round(r.width * dpr));
+  c.height = Math.max(1, Math.round(r.height * dpr));
   pen.ctx = c.getContext("2d");
-  if (savedBitmap) {
-    pen.ctx.drawImage(savedBitmap, 0, 0, c.width, c.height);
+  if (preserveBitmap) {
+    // Keep existing strokes aligned in the top band when toggling 1 <-> 2 lines
+    const drawH = preserveOldH > 0 ? Math.min(c.height, Math.round(preserveOldH * dpr)) : c.height;
+    pen.ctx.drawImage(preserveBitmap, 0, 0, preserveBitmap.width, preserveBitmap.height, 0, 0, c.width, drawH);
   } else {
     resetPenTelemetry();
   }
   pen.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   pen.ctx.lineCap = "round";
   pen.ctx.lineJoin = "round";
+}
+
+function syncPenRowsUI() {
+  const two = pen.rows === 2;
+  $("penStage")?.classList.toggle("two-lines", two);
+  document.body.classList.toggle("pen-two-lines", two);
+  const rb = $("penRowsBtn");
+  if (rb) rb.textContent = two ? "－ 1 Line" : "＋ 2 Lines";
+}
+
+function setPenRows(rowsCount, keepExisting = true) {
+  const nextRows = rowsCount === 2 ? 2 : 1;
+  if (nextRows === pen.rows && $("penStage")?.classList.contains("two-lines") === (nextRows === 2)) return;
+  const c = $("penCanvas");
+  let savedBitmap = null;
+  const oldH = pen.h || 0;
+  if (keepExisting && pen.strokes > 0 && c && c.width > 0 && c.height > 0) {
+    savedBitmap = document.createElement("canvas");
+    savedBitmap.width = c.width;
+    savedBitmap.height = c.height;
+    savedBitmap.getContext("2d").drawImage(c, 0, 0);
+  }
+  pen.rows = nextRows;
+  syncPenRowsUI();
+  resizePenCanvas({ preserveBitmap: savedBitmap, preserveOldH: oldH });
+  scrollDown();
+}
+
+function openPen(prompt, opts = {}) {
+  begin();
+  coverWordCard();
+  const keep = !!(opts && opts.keepStrokes && pen.strokes > 0);
+  let savedBitmap = null;
+  const c = $("penCanvas");
+  if (keep && c && c.width > 0 && c.height > 0) {
+    savedBitmap = document.createElement("canvas");
+    savedBitmap.width = c.width;
+    savedBitmap.height = c.height;
+    savedBitmap.getContext("2d").drawImage(c, 0, 0);
+  } else {
+    pen.rows = (opts && opts.rows === 2) ? 2 : 1;
+  }
+  $("penSheet").hidden = false;
+  document.body.classList.add("pen-open");
+  syncPenRowsUI();
+  $("penPrompt").textContent = prompt || "Write here";
+  pen.prompt = prompt || "";
+  pen.spot = (opts && opts.spot) || null;
+  resizePenCanvas({ preserveBitmap: savedBitmap });
   setPenTool(keep && pen.spot ? "erase" : "pen");
+  scrollDown();
 }
 
 (function wirePen() {
@@ -1026,7 +1075,7 @@ function openPen(prompt, opts = {}) {
       const p = sampleEvent(events[i]);
       pen.ctx.beginPath();
       pen.ctx.moveTo(pen.lastX, pen.lastY);
-      pen.ctx.lineWidth = erasing ? 22 : (2.2 + p.p * 4.0);
+      pen.ctx.lineWidth = erasing ? 18 : (1.7 + p.p * 2.8);
       pen.ctx.lineTo(p.x, p.y);
       pen.ctx.stroke();
       pen.lastX = p.x;
@@ -1048,6 +1097,7 @@ function openPen(prompt, opts = {}) {
   c.addEventListener("pointerup", end);
   c.addEventListener("pointercancel", end);
 
+  if ($("penRowsBtn")) $("penRowsBtn").onclick = () => setPenRows(pen.rows === 1 ? 2 : 1, true);
   $("penClear").onclick = () => {
     pen.ctx.save();
     pen.ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1055,12 +1105,12 @@ function openPen(prompt, opts = {}) {
     pen.ctx.restore();
     resetPenTelemetry();
     pen.spot = null;
-    drawPrimaryLinesOn(pen.gctx, pen.w, pen.h, null);
+    drawPrimaryLinesOn(pen.gctx, pen.w, pen.h, null, pen.rows);
     setPenTool("pen");
   };
-  $("penCancel").onclick = () => ($("penSheet").hidden = true);
+  $("penCancel").onclick = () => closePen();
   $("penDone").onclick = () => {
-    if (!pen.strokes) return ($("penSheet").hidden = true);
+    if (!pen.strokes) return closePen();
     const totalSpanMs = pen.firstDownAt > 0 ? Math.round(performance.now() - pen.firstDownAt) : 0;
     const telemetry = {
       pointer_type: pen.pointerType,
@@ -1081,11 +1131,11 @@ function openPen(prompt, opts = {}) {
     const o = out.getContext("2d");
     o.save();
     o.scale(pen.dpr, pen.dpr);
-    drawPrimaryLinesOn(o, pen.w, pen.h, null);
+    drawPrimaryLinesOn(o, pen.w, pen.h, null, pen.rows);
     o.restore();
     o.drawImage(c, 0, 0);
     const png = out.toDataURL("image/png");
-    $("penSheet").hidden = true;
+    closePen();
     const ph = addKid(`<img src="${png}" alt="handwriting"><span class="muted">Reading…</span>`);
     ph.dataset.pending = "pen";
     send({ type: "pen", png_b64: png, prompt: pen.prompt, telemetry });
@@ -2590,10 +2640,57 @@ async function pauseMinecraftArcade() {
 
 // ---------------------------------------------------------------- Built-In Ontario Curriculum Skill Arcade Overlay
 
+function isAppFullscreen() {
+  return !!(document.fullscreenElement || document.webkitFullscreenElement);
+}
+
+function requestAppFullscreen() {
+  if (isAppFullscreen()) return;
+  const el = document.documentElement;
+  const fn = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (typeof fn === "function") {
+    try { fn.call(el).catch?.(() => {}); } catch (_) {}
+  }
+}
+
+function toggleAppFullscreen() {
+  if (isAppFullscreen()) {
+    const fn = document.exitFullscreen || document.webkitExitFullscreen;
+    if (typeof fn === "function") {
+      try { fn.call(document).catch?.(() => {}); } catch (_) {}
+    }
+  } else {
+    requestAppFullscreen();
+  }
+}
+
+function syncFullscreenButtons() {
+  const fs = isAppFullscreen();
+  const btn = $("studioFsBtn");
+  if (btn) {
+    btn.setAttribute("aria-pressed", String(fs));
+    btn.title = fs ? "Exit Fullscreen (F11 / Esc)" : "Fullscreen (hide Windows taskbar · F11)";
+    btn.classList.toggle("active", fs);
+  }
+  const fr = $("skillArcadeFrame");
+  if (fr && fr.contentWindow) {
+    try { fr.contentWindow.postMessage({ __fsState: fs }, "*"); } catch (_) {}
+  }
+}
+
+(function initFullscreenBtn() {
+  const btn = $("studioFsBtn");
+  if (btn) btn.onclick = () => toggleAppFullscreen();
+  document.addEventListener("fullscreenchange", syncFullscreenButtons);
+  document.addEventListener("webkitfullscreenchange", syncFullscreenButtons);
+  syncFullscreenButtons();
+})();
+
 function openSkillArcade(gameId = "") {
   stopCenterMic(false);
   if (state.micOn) micStop();
   stopPlayback();
+  requestAppFullscreen();
   const ov = $("skillArcadeOverlay");
   const fr = $("skillArcadeFrame");
   if (!ov || !fr) {
@@ -2604,6 +2701,7 @@ function openSkillArcade(gameId = "") {
   if (gameId) q.set("game", gameId);
   fr.src = `/skill-arcade?${q.toString()}`;
   ov.hidden = false;
+  setTimeout(syncFullscreenButtons, 300);
 }
 
 async function closeSkillArcade() {
@@ -2622,7 +2720,9 @@ async function closeSkillArcade() {
 window.addEventListener("message", (e) => {
   const d = e.data;
   if (!d || typeof d !== "object") return;
-  if (d.__skillArcadeClose) {
+  if (d.__toggleFullscreen) {
+    toggleAppFullscreen();
+  } else if (d.__skillArcadeClose) {
     closeSkillArcade();
   } else if (d.__skillArcadeUpdated) {
     if (d.__skillArcadeUpdated.arcade) {

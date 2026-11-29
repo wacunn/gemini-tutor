@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#131314" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500&family=Google+Sans+Text:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/style.css?v=190" />
+  <link rel="stylesheet" href="/static/style.css?v=191" />
 </head>
 <body class="fresh">
   <svg width="0" height="0" style="position:absolute">
@@ -109,6 +109,7 @@
         <button type="button" class="arcade-play-btn mc" id="arcadePlayMcBtn" hidden></button>
         <span class="goal-pill" id="goalPill" hidden></span>
         <span class="timer" id="timer"></span>
+        <button type="button" class="icon-btn" id="studioFsBtn" title="Toggle Fullscreen (hide taskbar · F11)" aria-pressed="false">⛶</button>
         <div class="perf-pop-wrap">
           <button type="button" class="icon-btn" id="studioPerfBtn" title="Auto-Tune Graphics &amp; Performance" aria-expanded="false">⚡</button>
           <div class="perf-pop" id="studioPerfPop" hidden>
@@ -185,28 +186,21 @@
       </div>
     </div>
 
-    <!-- Pen sheet -->
+    <!-- Pen sheet (compact bottom dock — keeps comic & prompt visible above) -->
     <div class="pen-sheet" id="penSheet" hidden>
       <div class="pen-card">
         <div class="pen-head">
-          <div>
-            <div id="penPrompt">Write here</div>
-            <div class="pen-legend">
-              <span class="lg-sky">Sky (tall &amp; capitals)</span> ·
-              <span class="lg-fence">Fence - - - (small letters)</span> ·
-              <span class="lg-grass">Grass (sit here)</span> ·
-              <span class="lg-worm">Worm (g j p q y tails)</span>
-            </div>
-          </div>
+          <div id="penPrompt">Write here</div>
           <div class="pen-btns">
             <button type="button" class="pill-btn active-tool" id="penDrawBtn">✎ Pen</button>
             <button type="button" class="pill-btn" id="penEraseBtn">⌫ Erase</button>
-            <button type="button" class="text-btn" id="penClear">Clear all</button>
+            <button type="button" class="pill-btn" id="penRowsBtn" title="Switch between 1 compact line and 2 lines">＋ 2 Lines</button>
+            <button type="button" class="text-btn" id="penClear">Clear</button>
             <button type="button" class="text-btn" id="penCancel">Cancel</button>
             <button type="button" class="btn-primary" id="penDone">Done</button>
           </div>
         </div>
-        <div class="pen-stage">
+        <div class="pen-stage" id="penStage">
           <canvas id="penGuideCanvas"></canvas>
           <canvas id="penCanvas"></canvas>
         </div>
@@ -232,6 +226,6 @@
     </div>
   </div>
 
-  <script type="module" src="/static/app.js?v=190"></script>
+  <script type="module" src="/static/app.js?v=191"></script>
 </body>
 </html>

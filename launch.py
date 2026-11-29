@@ -47,6 +47,7 @@ def open_app() -> None:
                 subprocess.Popen([
                     browser,
                     f"--app={URL}",
+                    "--start-fullscreen",
                     "--window-size=1280,860",
                     "--ignore-gpu-blocklist",
                     "--enable-gpu-rasterization",

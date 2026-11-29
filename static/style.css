@@ -1203,33 +1203,47 @@ body.fresh .dock {
   background: radial-gradient(60% 100% at 50% 100%, rgba(155, 114, 203, .30), rgba(217, 101, 112, .14) 45%, transparent 75%);
 }
 
-/* ---------- pen ---------- */
+/* ---------- pen (compact non-blocking bottom dock) ---------- */
 .pen-sheet {
   position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, .55);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: none;
   display: grid;
   place-items: end center;
   z-index: 20;
-  padding: 16px;
+  padding: 6px 14px 10px;
+  pointer-events: none;
 }
 
 .pen-card {
-  width: min(980px, 100%);
+  width: min(1040px, 100%);
   background: var(--surface);
-  border-radius: 28px;
-  padding: 14px;
-  animation: rise .2s ease-out;
+  border: 1px solid rgba(168, 199, 250, .28);
+  box-shadow: 0 -10px 36px rgba(0, 0, 0, .62);
+  border-radius: 22px;
+  padding: 8px 12px 10px;
+  animation: rise .18s ease-out;
+  pointer-events: auto;
+}
+
+body.pen-open #convo {
+  padding-bottom: 190px;
+}
+
+body.pen-open.pen-two-lines #convo {
+  padding-bottom: 290px;
 }
 
 .pen-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 8px 12px;
+  padding: 2px 6px 7px;
   color: var(--text-2);
-  font-size: 1.05rem;
-  gap: 12px;
+  font-size: .94rem;
+  gap: 10px;
 }
 
 .pen-btns {
@@ -1260,10 +1274,15 @@ body.fresh .dock {
 .pen-stage {
   position: relative;
   width: 100%;
-  height: min(46vh, 380px);
-  border-radius: 18px;
+  height: clamp(106px, 16vh, 138px);
+  border-radius: 14px;
   overflow: hidden;
   background: #fbfaf7;
+  transition: height .16s ease;
+}
+
+.pen-stage.two-lines {
+  height: clamp(192px, 29vh, 240px);
 }
 
 #penGuideCanvas,
