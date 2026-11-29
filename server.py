@@ -224,8 +224,14 @@ def parent_data():
     sessions = []
     for s in reversed(rec.get("sessions", [])):
         sessions.append({**s, "review": read_review(s["id"])})
+    safe_learner = dict(rec)
+    if isinstance(safe_learner.get("arcade"), dict):
+        safe_arc = dict(safe_learner["arcade"])
+        safe_arc.pop("parent_pin_hash", None)
+        safe_arc.pop("parent_pin_salt", None)
+        safe_learner["arcade"] = safe_arc
     return {
-        "learner": rec,
+        "learner": safe_learner,
         "guardian": guardian.parent_report(),
         "quota": QUOTA.status_dict(),
         "report_card": format_report_for_ui(rc, enrolled_grade=rec.get("grade", 3), rec=rec),
@@ -370,7 +376,9 @@ class ArcadeSettingsIn(BaseModel):
     override_mode: Optional[str] = None
     minecraft_instance: Optional[str] = None
     grant_minutes: Optional[float] = None
+    grant_reason: Optional[str] = None
     reset_bank: bool = False
+    parent_password: Optional[str] = None
 
 
 class ArcadeStartIn(BaseModel):
@@ -380,6 +388,16 @@ class ArcadeStartIn(BaseModel):
 
 class MinecraftParentSetupIn(BaseModel):
     edition: str = "auto"
+    parent_password: Optional[str] = None
+
+
+class ParentPasswordSetIn(BaseModel):
+    new_password: str
+    current_password: str = ""
+
+
+class ParentPasswordVerifyIn(BaseModel):
+    password: str = ""
 
 
 class ArcadeHeartbeatIn(BaseModel):
@@ -395,23 +413,51 @@ def arcade_status(sandbox: int = 0):
     return arcade.client_status(sandbox=bool(sandbox))
 
 
+@app.post("/api/arcade/parent-password")
+def arcade_set_parent_password(body: ParentPasswordSetIn):
+    from tutor import arcade
+
+    try:
+        return arcade.set_parent_password(body.new_password, current_password=body.current_password)
+    except arcade.ParentAuthError as e:
+        raise HTTPException(403, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/arcade/parent-password/verify")
+def arcade_verify_parent_password(body: ParentPasswordVerifyIn):
+    from tutor import arcade
+
+    try:
+        arcade.require_parent_password(body.password)
+        return {"ok": True}
+    except arcade.ParentAuthError as e:
+        raise HTTPException(403, str(e))
+
+
 @app.post("/api/arcade/settings")
 def arcade_settings(body: ArcadeSettingsIn):
     from tutor import arcade
 
-    return arcade.update_parent_settings(
-        enabled=body.enabled,
-        minutes_per_point=body.minutes_per_point,
-        points_to_unlock=body.points_to_unlock,
-        reward_game_minutes=body.reward_game_minutes,
-        lock_standalone=body.lock_standalone,
-        gate_minecraft=body.gate_minecraft,
-        gate_bedrock=body.gate_bedrock,
-        override_mode=body.override_mode,
-        minecraft_instance=body.minecraft_instance,
-        grant_minutes=body.grant_minutes,
-        reset_bank=body.reset_bank,
-    )
+    try:
+        return arcade.update_parent_settings(
+            enabled=body.enabled,
+            minutes_per_point=body.minutes_per_point,
+            points_to_unlock=body.points_to_unlock,
+            reward_game_minutes=body.reward_game_minutes,
+            lock_standalone=body.lock_standalone,
+            gate_minecraft=body.gate_minecraft,
+            gate_bedrock=body.gate_bedrock,
+            override_mode=body.override_mode,
+            minecraft_instance=body.minecraft_instance,
+            grant_minutes=body.grant_minutes,
+            grant_reason=body.grant_reason,
+            reset_bank=body.reset_bank,
+            parent_password=body.parent_password,
+        )
+    except arcade.ParentAuthError as e:
+        raise HTTPException(403, str(e))
 
 
 @app.post("/api/arcade/start")
@@ -469,6 +515,10 @@ async def arcade_minecraft_parent_setup(body: Optional[MinecraftParentSetupIn] =
 
     if not arcade.is_minecraft_installed():
         raise HTTPException(404, "Minecraft is not installed yet on this computer.")
+    try:
+        arcade.require_parent_password(body.parent_password if body else None)
+    except arcade.ParentAuthError as e:
+        raise HTTPException(403, str(e))
     ed = (body.edition if body else "auto").strip().lower()
     res = await asyncio.to_thread(arcade.launch_minecraft, edition=ed, parent_setup=True)
     return {"ok": True, **res, "arcade": arcade.client_status()}

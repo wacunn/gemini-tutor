@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.2
+- **🔐 Password-Protected Parent Override, Custom Bonus Time & Check-Install Launch (`tutor/arcade.py`, `server.py`, `static/index.html`, `static/style.css`, `static/app.js`, `static/parent.html`):**
+  - **Salted PBKDF2-SHA256 Parent Password**: Added secure server-side Parent Password storage (`POST /api/arcade/parent-password`, `POST /api/arcade/parent-password/verify`) that locks all Minecraft bonus time, Free Play overrides, conversion rule edits, and `Check Install` launches behind HTTP 403 server-side verification (hash/salt stripped from `/api/parent` responses; password never persisted in browser `localStorage`).
+  - **Quick `🔐` Parent Override Modal Right Inside Studio**: Added a **`🔐`** button in the Studio top bar and sidebar so parents can type their password in place to add **`+15m` / `+30m` / `+60m` / custom minutes** (with optional notes like *"Reading"* or *"Chores"*), toggle Free Play, or click **`🔧 Open Bedrock / Java (Check Install)`** to test Minecraft even when banked time is `0:00` — automatically locking again when closed.
+  - **Locked `/parent` Controls + Custom Bonus Time**: Added an inline Parent Password lock/unlock/change bar (`🔒 Lock Now`) and custom bonus-time + note controls on `/parent`.
+
 ## 1.9.1
 - **✍️ Compact 1-Line Bottom Pen Dock (`static/index.html`, `static/style.css`, `static/app.js`):**
   - Replaced the giant dark 50%-screen pen modal with a **sleek non-blocking 1-line bottom dock** (~16% of screen height) so the comic panels, art, and prompt stay 100% bright and visible above while writing with the stylus.

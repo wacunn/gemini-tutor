@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#131314" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500&family=Google+Sans+Text:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/style.css?v=191" />
+  <link rel="stylesheet" href="/static/style.css?v=192" />
 </head>
 <body class="fresh">
   <svg width="0" height="0" style="position:absolute">
@@ -109,6 +109,7 @@
         <button type="button" class="arcade-play-btn mc" id="arcadePlayMcBtn" hidden></button>
         <span class="goal-pill" id="goalPill" hidden></span>
         <span class="timer" id="timer"></span>
+        <button type="button" class="icon-btn" id="parentOverrideBtn" title="Parent Override · Add Minecraft Time or Test Install" hidden>🔐</button>
         <button type="button" class="icon-btn" id="studioFsBtn" title="Toggle Fullscreen (hide taskbar · F11)" aria-pressed="false">⛶</button>
         <div class="perf-pop-wrap">
           <button type="button" class="icon-btn" id="studioPerfBtn" title="Auto-Tune Graphics &amp; Performance" aria-expanded="false">⚡</button>
@@ -224,8 +225,76 @@
     <div class="arcade-overlay" id="skillArcadeOverlay" hidden>
       <iframe id="skillArcadeFrame" class="arcade-frame" allow="autoplay; fullscreen"></iframe>
     </div>
+
+    <!-- Password-Protected Parent Override Modal (Add Minecraft Time / Test Install) -->
+    <div class="po-backdrop" id="parentOverrideModal" hidden>
+      <div class="po-card" role="dialog" aria-modal="true" aria-labelledby="poTitle">
+        <div class="po-head">
+          <h3 id="poTitle">🔐 Parent Override</h3>
+          <button type="button" class="icon-btn" id="poCloseBtn" title="Close &amp; Lock">✕</button>
+        </div>
+        <div id="poStatusBar" class="muted" style="font-size:.86rem;margin-bottom:10px"></div>
+
+        <!-- First-time password setup -->
+        <div id="poSetupView" hidden>
+          <p class="muted" style="font-size:.88rem;margin:0 0 10px">
+            Set a Parent Password (4+ characters) to add bonus Minecraft time or test-launch Minecraft without your child unlocking it.
+          </p>
+          <input id="poNewPw" type="password" class="po-input" placeholder="New parent password (4+ chars)" autocomplete="new-password" />
+          <input id="poConfirmPw" type="password" class="po-input" placeholder="Confirm password" autocomplete="new-password" />
+          <div class="po-row" style="margin-top:8px">
+            <button type="button" class="btn-primary" id="poSavePwBtn">Set Parent Password</button>
+          </div>
+        </div>
+
+        <!-- Unlock gate -->
+        <div id="poUnlockView" hidden>
+          <p class="muted" style="font-size:.88rem;margin:0 0 10px">
+            Enter Parent Password to add bonus time, enable Free Play, or open Minecraft to check the install.
+          </p>
+          <div class="po-row">
+            <input id="poUnlockPw" type="password" class="po-input" style="margin:0;flex:1" placeholder="Parent password" autocomplete="current-password" />
+            <button type="button" class="btn-primary" id="poUnlockBtn">Unlock</button>
+          </div>
+        </div>
+
+        <!-- Unlocked controls (cleared on close) -->
+        <div id="poControlsView" hidden>
+          <div class="po-section">
+            <div class="po-label">⏱ Add Bonus Playable Time (Reading, Chores, Math, etc.)</div>
+            <div class="po-row" style="margin-bottom:8px">
+              <button type="button" class="pill-btn" data-po-grant="15">+15 min</button>
+              <button type="button" class="pill-btn" data-po-grant="30">+30 min</button>
+              <button type="button" class="pill-btn" data-po-grant="60">+60 min</button>
+            </div>
+            <div class="po-row">
+              <input id="poCustomMin" type="number" min="1" max="240" value="30" class="po-input" style="width:86px;margin:0" />
+              <input id="poReason" type="text" maxlength="80" class="po-input" style="flex:1;margin:0" placeholder="Optional note (e.g. Reading, Chores)" />
+              <button type="button" class="btn-primary" id="poCustomAddBtn">+ Add</button>
+            </div>
+          </div>
+
+          <div class="po-section" id="poTestMcSection" hidden>
+            <div class="po-label">🔧 Check Minecraft Install (Opens Unlocked Until Closed)</div>
+            <div class="po-row" id="poTestMcBtns"></div>
+          </div>
+
+          <div class="po-section">
+            <div class="po-label">🔓 Temporary Free Play Override (Banked Time Paused)</div>
+            <div class="po-row">
+              <button type="button" class="pill-btn" data-po-override="30m">30m</button>
+              <button type="button" class="pill-btn" data-po-override="60m">1 hr</button>
+              <button type="button" class="pill-btn" data-po-override="tonight">Rest of Today</button>
+              <button type="button" class="pill-btn" id="poEndOverrideBtn" data-po-override="off" hidden style="border-color:#f28b82;color:#f28b82">🔒 End Override</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="poMsg" style="font-size:.86rem;min-height:1.2em;margin-top:8px"></div>
+      </div>
+    </div>
   </div>
 
-  <script type="module" src="/static/app.js?v=191"></script>
+  <script type="module" src="/static/app.js?v=192"></script>
 </body>
 </html>

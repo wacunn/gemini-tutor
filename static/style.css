@@ -2364,3 +2364,78 @@ body.pen-open.pen-two-lines #convo {
 .perf-pop-reset:hover {
   color: #e3e3e3;
 }
+
+/* ---------- Parent Override Modal ---------- */
+.po-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, .72);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.po-backdrop[hidden] {
+  display: none;
+}
+
+.po-card {
+  width: min(480px, 100%);
+  background: var(--surface);
+  border: 1px solid rgba(168, 199, 250, .3);
+  border-radius: 22px;
+  padding: 18px 20px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .65);
+}
+
+.po-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.po-head h3 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+
+.po-section {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.po-label {
+  font-size: .82rem;
+  font-weight: 500;
+  color: var(--text-2);
+  margin-bottom: 8px;
+}
+
+.po-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.po-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #131314;
+  color: var(--text);
+  font: inherit;
+  font-size: .92rem;
+}
+
+.po-input:focus {
+  outline: none;
+  border-color: #a8c7fa;
+}

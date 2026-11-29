@@ -698,6 +698,8 @@
           ${recentHtml ? `<div class="card" style="margin-top:12px"><h3>Recent Missions &amp; Boss Sentences</h3><ul style="margin:6px 0 0;padding-left:18px;font-size:.88rem">${recentHtml}</ul></div>` : ""}`;
       }
 
+      let parentAuthPw = "";
+
       function renderArcadeParent(A) {
         const box = $("arcadeParentSection");
         if (!box) return;
@@ -753,10 +755,11 @@
           else ovBannerText = "🔓 Parent Override Active — Free Play (banked minutes paused)";
         }
 
-        const histHtml = (A.history || []).slice(0, 6).map(h => {
+        const histHtml = (A.history || []).slice(0, 8).map(h => {
           const dt = esc((h.date || "").slice(5, 16).replace("T", " "));
           if (h.kind === "earned") return `<li>${dt} — Earned <b>+${h.minutes} min</b> game time (${h.writing_minutes} min solid writing)</li>`;
-          if (h.kind === "parent_bonus") return `<li>${dt} — Parent granted <b>+${h.minutes} min</b> bonus</li>`;
+          if (h.kind === "parent_bonus") return `<li>${dt} — Parent granted <b>+${h.minutes} min</b> bonus${h.reason ? ` (${esc(h.reason)})` : ""}</li>`;
+          if (h.kind === "parent_password_updated") return `<li>${dt} — Parent override password updated</li>`;
           if (h.kind === "parent_reset") return `<li>${dt} — Parent reset game bank to 0:00</li>`;
           if (h.kind === "parent_override") return `<li>${dt} — Parent unlocked Free Play override (<b>${h.minutes} min</b>)</li>`;
           if (h.kind === "parent_override_indefinite") return `<li>${dt} — Parent unlocked Free Play override (until turned off)</li>`;
@@ -772,7 +775,50 @@
           return Number.isInteger(r) ? `${r}` : r.toFixed(1).replace(/\.0$/, "");
         };
 
+        const hasPw = !!A.has_parent_password;
+        const isUnlocked = !hasPw || !!parentAuthPw;
+        const pwBarHtml = !hasPw
+          ? `<div class="card" style="margin-bottom:12px;border:1px solid rgba(251,191,36,0.45)">
+              <h3 style="margin:0 0 4px">🔐 Set a Parent Override Password</h3>
+              <div class="muted" style="font-size:.85rem;margin-bottom:8px">Protect Minecraft bonus time, Free Play overrides, and Parent Setup with a password so your child can't unlock time on their own.</div>
+              <div class="row" style="flex-wrap:wrap;gap:8px">
+                <input type="password" id="arcNewPw" placeholder="New password (4+ chars)" style="max-width:220px" autocomplete="new-password" />
+                <input type="password" id="arcNewPw2" placeholder="Confirm password" style="max-width:220px" autocomplete="new-password" />
+                <button type="button" id="arcSetPwBtn">Set Parent Password</button>
+                <span id="arcPwMsg" class="muted" style="font-size:.85rem"></span>
+              </div>
+            </div>`
+          : (!isUnlocked
+            ? `<div class="card" style="margin-bottom:12px;border:1px solid rgba(138,180,248,0.45)">
+                <h3 style="margin:0 0 4px">🔒 Minecraft Controls Locked (Parent Password Required)</h3>
+                <div class="muted" style="font-size:.85rem;margin-bottom:8px">Enter your Parent Password to add bonus time, enable Free Play, change rules, or test-open Minecraft.</div>
+                <div class="row" style="flex-wrap:wrap;gap:8px">
+                  <input type="password" id="arcUnlockPw" placeholder="Enter parent password" style="max-width:240px" autocomplete="current-password" />
+                  <button type="button" id="arcUnlockPwBtn">Unlock Controls</button>
+                  <span id="arcPwMsg" class="muted" style="font-size:.85rem"></span>
+                </div>
+              </div>`
+            : `<div class="card" style="margin-bottom:12px;border:1px solid rgba(129,201,149,0.45)">
+                <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+                  <div>
+                    <b class="ok">🔓 Parent Override Controls Unlocked</b>
+                    <span class="muted" style="font-size:.84rem"> (this browser tab only — click Lock Now when done)</span>
+                  </div>
+                  <div class="row" style="gap:6px">
+                    <button type="button" class="ghost" id="arcToggleChgPwBtn" style="font-size:.82rem;padding:5px 10px">Change Password</button>
+                    <button type="button" id="arcLockNowBtn" style="font-size:.82rem;padding:5px 12px">🔒 Lock Now</button>
+                  </div>
+                </div>
+                <div id="arcChgPwRow" hidden style="margin-top:10px" class="row">
+                  <input type="password" id="arcChgNewPw" placeholder="New password (4+ chars)" style="max-width:220px" autocomplete="new-password" />
+                  <input type="password" id="arcChgNewPw2" placeholder="Confirm new password" style="max-width:220px" autocomplete="new-password" />
+                  <button type="button" id="arcChgSaveBtn">Save New Password</button>
+                  <span id="arcPwMsg" class="muted" style="font-size:.85rem"></span>
+                </div>
+              </div>`);
+
         box.innerHTML = `
+          ${pwBarHtml}
           <div class="grid">
             <div class="card">
               <h3>Earned Game Bank, Writing Progress &amp; Parent Override</h3>
@@ -797,15 +843,21 @@
                 </div>
               </div>
 
-              <div class="muted" style="margin-top:10px;font-size:.83rem">
-                <b>What counts as active solid writing:</b> Leaving the app open idle, single-word escapes, or pushback earns 0s. Each turn caps thinking/writing time (&le;75s) and only locks into points when a Homework-Standard complete sentence (capital, end mark, complete clause, clean spelling/grammar) or spelling word retrieval is verified.
-              </div>
-              <div class="row" style="margin-top:12px;flex-wrap:wrap">
-                <button type="button" class="ghost" id="arcGrant15Btn">+ Grant 15m bonus</button>
-                <button type="button" class="ghost" id="arcGrant30Btn">+ Grant 30m bonus</button>
-                <button type="button" class="ghost" id="arcResetBankBtn">Reset bank to 0:00</button>
-                ${A.minecraft_bedrock_installed ? `<button type="button" class="ghost" id="arcMcBedrockParentBtn">🔧 Open Bedrock (Parent Setup)</button>` : ""}
-                ${A.minecraft_java_installed ? `<button type="button" class="ghost" id="arcMcJavaParentBtn">🔧 Open ${esc(javaLabel)} (Parent Setup)</button>` : ""}
+              <div style="margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--s2);border:1px solid var(--line)">
+                <div style="font-weight:500;margin-bottom:6px">⏱ Grant Bonus Time (for Reading, Math, Chores, etc.)</div>
+                <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">
+                  <button type="button" class="ghost" id="arcGrant15Btn">+15 min</button>
+                  <button type="button" class="ghost" id="arcGrant30Btn">+30 min</button>
+                  <button type="button" class="ghost" id="arcGrant60Btn">+60 min</button>
+                  <input type="number" id="arcCustomMin" min="1" max="240" value="30" style="width:76px" />
+                  <input type="text" id="arcGrantReason" maxlength="80" placeholder="Note (e.g. Reading, Chores)" style="flex:1;min-width:140px" />
+                  <button type="button" id="arcGrantCustomBtn">+ Add</button>
+                </div>
+                <div class="row" style="flex-wrap:wrap;gap:6px">
+                  <button type="button" class="ghost" id="arcResetBankBtn">Reset bank to 0:00</button>
+                  ${A.minecraft_bedrock_installed ? `<button type="button" class="ghost" id="arcMcBedrockParentBtn">🔧 Open Bedrock (Check Install)</button>` : ""}
+                  ${A.minecraft_java_installed ? `<button type="button" class="ghost" id="arcMcJavaParentBtn">🔧 Open ${esc(javaLabel)} (Check Install)</button>` : ""}
+                </div>
               </div>
               ${histHtml ? `<ul class="muted" style="margin-top:10px;font-size:.84rem">${histHtml}</ul>` : ""}
             </div>
@@ -888,83 +940,143 @@
           };
         });
 
-        box.querySelectorAll("[data-arc-override]").forEach(btn => {
-          btn.onclick = async () => {
-            const mode = btn.dataset.arcOverride;
-            await fetch("/api/arcade/settings", {
+        const postParentArcade = async (url, payload) => {
+          if (hasPw && !parentAuthPw) {
+            if ($("arcPwMsg")) { $("arcPwMsg").textContent = "Enter your Parent Password above to unlock first."; $("arcPwMsg").className = "bad"; }
+            if ($("arcMsg")) $("arcMsg").textContent = "Locked — enter Parent Password above first.";
+            $("arcUnlockPw")?.focus();
+            return null;
+          }
+          const r = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...payload, parent_password: parentAuthPw || undefined }),
+          });
+          if (!r.ok) {
+            let msg = await r.text();
+            try { msg = JSON.parse(msg).detail || msg; } catch (_) {}
+            if (r.status === 403) {
+              parentAuthPw = "";
+              if ($("arcMsg")) $("arcMsg").textContent = msg;
+              loadAll();
+            } else if ($("arcMsg")) {
+              $("arcMsg").textContent = msg;
+            }
+            return null;
+          }
+          return await r.json();
+        };
+
+        if ($("arcSetPwBtn")) {
+          const doSet = async () => {
+            const p1 = ($("arcNewPw")?.value || "").trim();
+            const p2 = ($("arcNewPw2")?.value || "").trim();
+            if (p1.length < 4) { $("arcPwMsg").textContent = "Use at least 4 characters."; $("arcPwMsg").className = "bad"; return; }
+            if (p1 !== p2) { $("arcPwMsg").textContent = "Passwords don't match."; $("arcPwMsg").className = "bad"; return; }
+            const r = await fetch("/api/arcade/parent-password", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ override_mode: mode }),
+              body: JSON.stringify({ new_password: p1 }),
             });
+            if (!r.ok) { $("arcPwMsg").textContent = await r.text(); $("arcPwMsg").className = "bad"; return; }
+            parentAuthPw = p1;
             loadAll();
+          };
+          $("arcSetPwBtn").onclick = doSet;
+          $("arcNewPw2")?.addEventListener("keydown", e => { if (e.key === "Enter") doSet(); });
+        }
+        if ($("arcUnlockPwBtn")) {
+          const doUnlock = async () => {
+            const pw = ($("arcUnlockPw")?.value || "").trim();
+            if (!pw) { $("arcPwMsg").textContent = "Enter your password."; $("arcPwMsg").className = "bad"; return; }
+            const r = await fetch("/api/arcade/parent-password/verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ password: pw }),
+            });
+            if (!r.ok) { $("arcPwMsg").textContent = "Incorrect password."; $("arcPwMsg").className = "bad"; $("arcUnlockPw")?.select(); return; }
+            parentAuthPw = pw;
+            loadAll();
+          };
+          $("arcUnlockPwBtn").onclick = doUnlock;
+          $("arcUnlockPw")?.addEventListener("keydown", e => { if (e.key === "Enter") doUnlock(); });
+        }
+        if ($("arcLockNowBtn")) {
+          $("arcLockNowBtn").onclick = () => { parentAuthPw = ""; loadAll(); };
+        }
+        if ($("arcToggleChgPwBtn")) {
+          $("arcToggleChgPwBtn").onclick = () => {
+            const row = $("arcChgPwRow");
+            if (row) row.hidden = !row.hidden;
+          };
+        }
+        if ($("arcChgSaveBtn")) {
+          $("arcChgSaveBtn").onclick = async () => {
+            const p1 = ($("arcChgNewPw")?.value || "").trim();
+            const p2 = ($("arcChgNewPw2")?.value || "").trim();
+            if (p1.length < 4) { $("arcPwMsg").textContent = "Use at least 4 characters."; $("arcPwMsg").className = "bad"; return; }
+            if (p1 !== p2) { $("arcPwMsg").textContent = "Passwords don't match."; $("arcPwMsg").className = "bad"; return; }
+            const r = await fetch("/api/arcade/parent-password", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ new_password: p1, current_password: parentAuthPw }),
+            });
+            if (!r.ok) { $("arcPwMsg").textContent = await r.text(); $("arcPwMsg").className = "bad"; return; }
+            parentAuthPw = p1;
+            $("arcPwMsg").textContent = "✓ Password updated.";
+            $("arcPwMsg").className = "ok";
+            if ($("arcChgNewPw")) $("arcChgNewPw").value = "";
+            if ($("arcChgNewPw2")) $("arcChgNewPw2").value = "";
+          };
+        }
+
+        box.querySelectorAll("[data-arc-override]").forEach(btn => {
+          btn.onclick = async () => {
+            const res = await postParentArcade("/api/arcade/settings", { override_mode: btn.dataset.arcOverride });
+            if (res) loadAll();
           };
         });
 
         $("arcSaveBtn").onclick = async () => {
-          await fetch("/api/arcade/settings", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              enabled: $("arcEnabled").checked,
-              minutes_per_point: Number($("arcMpp").value) || 15,
-              points_to_unlock: Number($("arcPtu").value) || 1,
-              reward_game_minutes: Number($("arcRgm").value) || 30,
-              lock_standalone: $("arcLockFod") ? $("arcLockFod").checked : undefined,
-              gate_minecraft: $("arcGateMc") ? $("arcGateMc").checked : undefined,
-              gate_bedrock: $("arcGateBedrock") ? $("arcGateBedrock").checked : undefined,
-              minecraft_instance: $("arcMcInst") ? $("arcMcInst").value : undefined,
-            }),
+          const res = await postParentArcade("/api/arcade/settings", {
+            enabled: $("arcEnabled").checked,
+            minutes_per_point: Number($("arcMpp").value) || 15,
+            points_to_unlock: Number($("arcPtu").value) || 1,
+            reward_game_minutes: Number($("arcRgm").value) || 30,
+            lock_standalone: $("arcLockFod") ? $("arcLockFod").checked : undefined,
+            gate_minecraft: $("arcGateMc") ? $("arcGateMc").checked : undefined,
+            gate_bedrock: $("arcGateBedrock") ? $("arcGateBedrock").checked : undefined,
+            minecraft_instance: $("arcMcInst") ? $("arcMcInst").value : undefined,
           });
-          $("arcMsg").textContent = "Saved.";
-          loadAll();
+          if (res) { $("arcMsg").textContent = "Saved."; loadAll(); }
         };
-        $("arcGrant15Btn").onclick = async () => {
-          await fetch("/api/arcade/settings", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ grant_minutes: 15 }),
-          });
-          loadAll();
+        const grantWithReason = async (mins) => {
+          const reason = ($("arcGrantReason")?.value || "").trim();
+          const res = await postParentArcade("/api/arcade/settings", { grant_minutes: mins, grant_reason: reason });
+          if (res) loadAll();
         };
-        $("arcGrant30Btn").onclick = async () => {
-          await fetch("/api/arcade/settings", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ grant_minutes: 30 }),
-          });
-          loadAll();
+        $("arcGrant15Btn").onclick = () => grantWithReason(15);
+        $("arcGrant30Btn").onclick = () => grantWithReason(30);
+        $("arcGrant60Btn").onclick = () => grantWithReason(60);
+        $("arcGrantCustomBtn").onclick = () => {
+          const m = Math.max(1, Math.min(240, Number($("arcCustomMin")?.value) || 0));
+          if (m > 0) grantWithReason(m);
         };
         $("arcResetBankBtn").onclick = async () => {
           if (!confirm("Reset banked video game time to 0:00?")) return;
-          await fetch("/api/arcade/settings", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ reset_bank: true }),
-          });
-          loadAll();
+          const res = await postParentArcade("/api/arcade/settings", { reset_bank: true });
+          if (res) loadAll();
         };
         if ($("arcMcBedrockParentBtn")) {
           $("arcMcBedrockParentBtn").onclick = async () => {
-            const r = await fetch("/api/arcade/minecraft-parent-setup", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ edition: "bedrock" }),
-            });
-            $("arcMsg").textContent = r.ok
-              ? "Opened Minecraft Bedrock in Parent Setup mode (unlocked until you close it)."
-              : "Couldn't open Minecraft Bedrock: " + (await r.text());
+            const res = await postParentArcade("/api/arcade/minecraft-parent-setup", { edition: "bedrock" });
+            if (res) $("arcMsg").textContent = "Opened Minecraft Bedrock in Parent Setup mode (unlocked until you close it).";
           };
         }
         if ($("arcMcJavaParentBtn")) {
           $("arcMcJavaParentBtn").onclick = async () => {
-            const r = await fetch("/api/arcade/minecraft-parent-setup", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ edition: "java" }),
-            });
-            $("arcMsg").textContent = r.ok
-              ? `Opened ${javaLabel} in Parent Setup mode (unlocked until you close it).`
-              : `Couldn't open ${javaLabel}: ` + (await r.text());
+            const res = await postParentArcade("/api/arcade/minecraft-parent-setup", { edition: "java" });
+            if (res) $("arcMsg").textContent = `Opened ${javaLabel} in Parent Setup mode (unlocked until you close it).`;
           };
         }
       }

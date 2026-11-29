@@ -2353,7 +2353,10 @@ function renderArcadeUI() {
   const bedBtn = $("arcadePlayBedrockBtn");
   const mcBtn = $("arcadePlayMcBtn");
   const sideBox = $("arcadeSideBox");
+  const poBtn = $("parentOverrideBtn");
   if (!pill || !fodBtn || !mcBtn || !sideBox) return;
+
+  if (poBtn) poBtn.hidden = !arc.installed;
 
   if (!arc.visible) {
     pill.hidden = true;
@@ -2451,12 +2454,14 @@ function renderArcadeUI() {
     <div style="font-weight:600;color:#a8dab5">${icon} ${gTitle}: ${avail >= 1 ? `${fmtClock(totalEarned)} earned` : `${fmtClock(earnedToward)} / ${rgm}m`}</div>
     ${barHtml}
     <div class="muted" style="font-size:.79rem">${sideSub}</div>
-    ${sideBtns}`;
+    ${sideBtns}
+    <button type="button" class="side-action" data-side-arcade="parent_override" style="margin-top:6px;justify-content:center;font-size:.82rem">🔐 Parent: Add Time / Test</button>`;
   sideBox.querySelectorAll("[data-side-arcade]").forEach((b) => {
     b.onclick = () => {
       toggleSidebar(false);
       const act = b.dataset.sideArcade;
-      if (act === "minecraft_pause") pauseMinecraftArcade();
+      if (act === "parent_override") openParentOverrideModal();
+      else if (act === "minecraft_pause") pauseMinecraftArcade();
       else if (act === "minecraft_bedrock") launchMinecraftArcade("bedrock");
       else if (act === "minecraft_java") launchMinecraftArcade("java");
       else if (act === "minecraft") launchMinecraftArcade("auto");
@@ -2684,6 +2689,214 @@ function syncFullscreenButtons() {
   document.addEventListener("fullscreenchange", syncFullscreenButtons);
   document.addEventListener("webkitfullscreenchange", syncFullscreenButtons);
   syncFullscreenButtons();
+})();
+
+// ---------------------------------------------------------------- Password-Protected Parent Override Modal
+let poVerifiedPw = "";
+
+function setPoMsg(text, isErr = false) {
+  const el = $("poMsg");
+  if (!el) return;
+  el.textContent = text || "";
+  el.style.color = isErr ? "#f28b82" : "#81c995";
+}
+
+function renderPoModalState() {
+  const arc = state.arcade || {};
+  const hasPw = !!arc.has_parent_password;
+  const avail = Number(arc.game_seconds_available) || 0;
+  const earned = Number(arc.earned_towards_bucket_seconds) || 0;
+  const bucketMin = Number(arc.bucket_minutes || arc.reward_game_minutes) || 30;
+  const bar = $("poStatusBar");
+  if (bar) {
+    bar.textContent = `Banked playable: ${fmtClock(avail)} · Live countup: ${fmtClock(earned)} / ${bucketMin}m${arc.parent_override_active ? " · 🔓 Free Play ON" : ""}`;
+  }
+
+  const showSetup = !hasPw;
+  const showUnlock = hasPw && !poVerifiedPw;
+  const showControls = hasPw && !!poVerifiedPw;
+  if ($("poSetupView")) $("poSetupView").hidden = !showSetup;
+  if ($("poUnlockView")) $("poUnlockView").hidden = !showUnlock;
+  if ($("poControlsView")) $("poControlsView").hidden = !showControls;
+  if ($("poEndOverrideBtn")) $("poEndOverrideBtn").hidden = !arc.parent_override_active;
+
+  const mcSec = $("poTestMcSection");
+  const mcBtns = $("poTestMcBtns");
+  if (mcSec && mcBtns) {
+    if (arc.minecraft_installed) {
+      mcSec.hidden = false;
+      let html = "";
+      if (arc.minecraft_bedrock_installed) {
+        html += `<button type="button" class="pill-btn" data-po-test-mc="bedrock">🪨 Open Bedrock (Check Install)</button>`;
+      }
+      if (arc.minecraft_java_installed) {
+        html += `<button type="button" class="pill-btn" data-po-test-mc="java">☕ Open ${esc(arc.minecraft_java_label || "Minecraft Java")} (Check Install)</button>`;
+      }
+      if (!html) {
+        html = `<button type="button" class="pill-btn" data-po-test-mc="auto">⛏️ Open Minecraft (Check Install)</button>`;
+      }
+      mcBtns.innerHTML = html;
+      mcBtns.querySelectorAll("[data-po-test-mc]").forEach((b) => {
+        b.onclick = async () => {
+          setPoMsg("Launching Minecraft in Parent Setup mode…");
+          const r = await fetch("/api/arcade/minecraft-parent-setup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ edition: b.dataset.poTestMc, parent_password: poVerifiedPw }),
+          });
+          if (!r.ok) {
+            setPoMsg(await r.text(), true);
+            return;
+          }
+          const d = await r.json();
+          if (d.arcade) {
+            state.arcade = d.arcade;
+            renderArcadeUI();
+          }
+          renderPoModalState();
+          setPoMsg("✓ Minecraft opened in Parent Setup mode (unlocked until you close it).");
+        };
+      });
+    } else {
+      mcSec.hidden = true;
+    }
+  }
+}
+
+async function openParentOverrideModal() {
+  const modal = $("parentOverrideModal");
+  if (!modal) return;
+  poVerifiedPw = "";
+  if ($("poNewPw")) $("poNewPw").value = "";
+  if ($("poConfirmPw")) $("poConfirmPw").value = "";
+  if ($("poUnlockPw")) $("poUnlockPw").value = "";
+  setPoMsg("");
+  try {
+    const st = await (await fetch("/api/arcade/status?sandbox=0")).json();
+    state.arcade = st;
+    renderArcadeUI();
+  } catch (_) {}
+  modal.hidden = false;
+  renderPoModalState();
+  setTimeout(() => {
+    if (!$("poSetupView")?.hidden) $("poNewPw")?.focus();
+    else if (!$("poUnlockView")?.hidden) $("poUnlockPw")?.focus();
+  }, 40);
+}
+
+function closeParentOverrideModal() {
+  poVerifiedPw = "";
+  if ($("poNewPw")) $("poNewPw").value = "";
+  if ($("poConfirmPw")) $("poConfirmPw").value = "";
+  if ($("poUnlockPw")) $("poUnlockPw").value = "";
+  setPoMsg("");
+  if ($("parentOverrideModal")) $("parentOverrideModal").hidden = true;
+}
+
+async function poPostSettings(payload, okMsg) {
+  const r = await fetch("/api/arcade/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...payload, parent_password: poVerifiedPw }),
+  });
+  if (!r.ok) {
+    let errTxt = await r.text();
+    try { errTxt = JSON.parse(errTxt).detail || errTxt; } catch (_) {}
+    setPoMsg(errTxt, true);
+    if (r.status === 403) {
+      poVerifiedPw = "";
+      renderPoModalState();
+    }
+    return false;
+  }
+  const st = await r.json();
+  state.arcade = st;
+  renderArcadeUI();
+  if (document.body.classList.contains("fresh")) renderHeroStarters(state.savedProjects || []);
+  renderPoModalState();
+  setPoMsg(okMsg);
+  return true;
+}
+
+(function wireParentOverrideModal() {
+  const modal = $("parentOverrideModal");
+  if ($("parentOverrideBtn")) $("parentOverrideBtn").onclick = () => openParentOverrideModal();
+  if ($("poCloseBtn")) $("poCloseBtn").onclick = () => closeParentOverrideModal();
+  if (modal) {
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeParentOverrideModal();
+    });
+  }
+
+  const doSavePw = async () => {
+    const p1 = ($("poNewPw")?.value || "").trim();
+    const p2 = ($("poConfirmPw")?.value || "").trim();
+    if (p1.length < 4) return setPoMsg("Password must be at least 4 characters.", true);
+    if (p1 !== p2) return setPoMsg("Passwords don't match.", true);
+    const r = await fetch("/api/arcade/parent-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ new_password: p1 }),
+    });
+    if (!r.ok) {
+      let errTxt = await r.text();
+      try { errTxt = JSON.parse(errTxt).detail || errTxt; } catch (_) {}
+      return setPoMsg(errTxt, true);
+    }
+    const d = await r.json();
+    if (d.arcade) state.arcade = d.arcade;
+    poVerifiedPw = p1;
+    if ($("poNewPw")) $("poNewPw").value = "";
+    if ($("poConfirmPw")) $("poConfirmPw").value = "";
+    renderPoModalState();
+    setPoMsg("✓ Parent Password saved & unlocked!");
+  };
+  if ($("poSavePwBtn")) $("poSavePwBtn").onclick = doSavePw;
+  if ($("poConfirmPw")) $("poConfirmPw").addEventListener("keydown", (e) => { if (e.key === "Enter") doSavePw(); });
+
+  const doUnlock = async () => {
+    const pw = ($("poUnlockPw")?.value || "").trim();
+    if (!pw) return setPoMsg("Enter your Parent Password.", true);
+    const r = await fetch("/api/arcade/parent-password/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: pw }),
+    });
+    if (!r.ok) {
+      setPoMsg("Incorrect parent password.", true);
+      $("poUnlockPw")?.select();
+      return;
+    }
+    poVerifiedPw = pw;
+    if ($("poUnlockPw")) $("poUnlockPw").value = "";
+    renderPoModalState();
+    setPoMsg("✓ Unlocked (locks automatically when closed).");
+  };
+  if ($("poUnlockBtn")) $("poUnlockBtn").onclick = doUnlock;
+  if ($("poUnlockPw")) $("poUnlockPw").addEventListener("keydown", (e) => { if (e.key === "Enter") doUnlock(); });
+
+  document.querySelectorAll("[data-po-grant]").forEach((btn) => {
+    btn.onclick = () => {
+      const mins = Number(btn.dataset.poGrant) || 30;
+      const reason = ($("poReason")?.value || "").trim();
+      poPostSettings({ grant_minutes: mins, grant_reason: reason }, `✓ Added +${mins} min to playable bank${reason ? ` (${reason})` : ""}!`);
+    };
+  });
+  if ($("poCustomAddBtn")) {
+    $("poCustomAddBtn").onclick = () => {
+      const mins = Math.max(1, Math.min(240, Number($("poCustomMin")?.value) || 0));
+      if (!mins) return setPoMsg("Enter minutes between 1 and 240.", true);
+      const reason = ($("poReason")?.value || "").trim();
+      poPostSettings({ grant_minutes: mins, grant_reason: reason }, `✓ Added +${mins} min to playable bank${reason ? ` (${reason})` : ""}!`);
+    };
+  }
+  document.querySelectorAll("[data-po-override]").forEach((btn) => {
+    btn.onclick = () => {
+      const mode = btn.dataset.poOverride;
+      const msg = mode === "off" ? "🔒 Free Play override ended." : `🔓 Free Play override active (${mode})!`;
+      poPostSettings({ override_mode: mode }, msg);
+    };
+  });
 })();
 
 function openSkillArcade(gameId = "") {
