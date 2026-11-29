@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#131314" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500&family=Google+Sans+Text:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/style.css?v=183" />
+  <link rel="stylesheet" href="/static/style.css?v=184" />
 </head>
 <body class="fresh">
   <svg width="0" height="0" style="position:absolute">
@@ -109,6 +109,20 @@
         <button type="button" class="arcade-play-btn mc" id="arcadePlayMcBtn" hidden></button>
         <span class="goal-pill" id="goalPill" hidden></span>
         <span class="timer" id="timer"></span>
+        <div class="perf-pop-wrap">
+          <button type="button" class="icon-btn" id="studioPerfBtn" title="Auto-Tune Graphics &amp; Performance" aria-expanded="false">⚡</button>
+          <div class="perf-pop" id="studioPerfPop" hidden>
+            <div class="perf-pop-title">⚡ Graphics Auto-Tune</div>
+            <div class="perf-pop-status" id="studioPerfStatus">Auto</div>
+            <button type="button" class="perf-pop-run" id="studioPerfRunBtn">⚡ Auto-Tune Optimal</button>
+            <div class="perf-pop-tiers">
+              <button type="button" class="perf-pop-tier" data-perf="retina">Ultra 2×</button>
+              <button type="button" class="perf-pop-tier" data-perf="balanced">Laptop</button>
+              <button type="button" class="perf-pop-tier" data-perf="lite">Lite</button>
+            </div>
+            <button type="button" class="perf-pop-reset" id="studioPerfResetBtn">↺ Reset Auto</button>
+          </div>
+        </div>
         <button class="icon-btn" id="phonesBtn" title="Headphones on: you can talk while Gemini is talking" aria-pressed="false">
           <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-9 9v6a3 3 0 0 0 3 3h1a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H5v-1a7 7 0 0 1 14 0v1h-2a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1a3 3 0 0 0 3-3v-6a9 9 0 0 0-9-9z"/></svg>
         </button>
@@ -218,6 +232,6 @@
     </div>
   </div>
 
-  <script type="module" src="/static/app.js?v=183"></script>
+  <script type="module" src="/static/app.js?v=184"></script>
 </body>
 </html>

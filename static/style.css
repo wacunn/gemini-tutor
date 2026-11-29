@@ -2255,3 +2255,93 @@ body.fresh .dock {
   color: #bae6fd;
   font-weight: 600;
 }
+
+/* Studio Graphics Auto-Tune Popover */
+.perf-pop-wrap {
+  position: relative;
+}
+
+.perf-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 230px;
+  padding: 12px;
+  border-radius: 14px;
+  background: #1b1d24;
+  border: 1px solid rgba(168, 199, 250, 0.28);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 80;
+}
+
+.perf-pop-title {
+  font-family: var(--font);
+  font-weight: 700;
+  font-size: 0.86rem;
+  color: #a8c7fa;
+}
+
+.perf-pop-status {
+  font-size: 0.76rem;
+  color: #9aa0a6;
+}
+
+.perf-pop-status.ok {
+  color: #81c995;
+}
+
+.perf-pop-run {
+  border: 1px solid #81c995;
+  background: rgba(129, 201, 149, 0.18);
+  color: #e6f4ea;
+  border-radius: 9px;
+  padding: 7px 10px;
+  font-family: var(--font);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.perf-pop-run:hover:not(:disabled) {
+  background: rgba(129, 201, 149, 0.28);
+}
+
+.perf-pop-tiers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.perf-pop-tier {
+  border: 1px solid #3c4043;
+  background: #282a30;
+  color: #c4c7c5;
+  border-radius: 8px;
+  padding: 6px 4px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.perf-pop-tier.active {
+  border-color: #a8c7fa;
+  background: rgba(168, 199, 250, 0.2);
+  color: #e8f0fe;
+}
+
+.perf-pop-reset {
+  border: 1px solid #3c4043;
+  background: transparent;
+  color: #9aa0a6;
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.perf-pop-reset:hover {
+  color: #e3e3e3;
+}

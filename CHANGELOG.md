@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.4
+- **⚡ 1-Click Hardware Auto-Tune Graphics Benchmark (`static/index.html`, `static/app.js`, `static/style.css`, `static/skill_arcade.html`, `static/skill_arcade.js`, `static/skill_arcade.css`):**
+  - Added a compact **`⚡`** Graphics Auto-Tune button & popover in both the **Gemini Tutor Studio** and **Starblade Arcade** top bars (zero vertical layout shift) with a 1-click **`⚡ Auto-Tune Optimal`** Canvas2D benchmark, manual **`Ultra 2×` / `Laptop` / `Lite`** overrides, and **`↺ Reset Auto`** — persisted across Studio and Arcade via `localStorage` and applied live with zero page reload.
+
 ## 1.8.3
 - **🪟 Windows Laptop / Lenovo Yoga GPU, Canvas & Trackpad Optimization (`launch.py`, `static/app.js`, `static/style.css`, `static/skill_arcade.js`, `static/skill_arcade.css`, `static/index.html`, `static/skill_arcade.html`):**
   - **Hardware GPU Acceleration Flags on Windows**: `launch.py` now launches Chrome/Edge with `--ignore-gpu-blocklist`, `--enable-gpu-rasterization`, and `--disable-features=OverscrollHistoryNavigation` so Lenovo OEM integrated GPU drivers never silently fall back to CPU software rendering and 2-finger trackpad swipes never trigger accidental Back navigation.

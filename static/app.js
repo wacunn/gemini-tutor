@@ -4,9 +4,35 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 const IS_SANDBOX = new URLSearchParams(location.search).get("sandbox") === "1";
-if (/Windows/i.test(navigator.userAgent || "") && document.documentElement) {
-  document.documentElement.classList.add("win-perf");
+const IS_WIN_STUDIO = /Windows/i.test(navigator.userAgent || "");
+
+function getStudioDefaultTier() {
+  return IS_WIN_STUDIO ? "balanced" : "retina";
 }
+
+function getStudioPerfTier() {
+  try {
+    const t = localStorage.getItem("tutor_perf_tier");
+    if (t === "retina" || t === "balanced" || t === "lite") return t;
+  } catch (_) {}
+  return getStudioDefaultTier();
+}
+
+function applyStudioPerfTier(tier, save = false, meta = null) {
+  const t = (tier === "retina" || tier === "balanced" || tier === "lite") ? tier : getStudioDefaultTier();
+  if (document.documentElement) {
+    document.documentElement.classList.toggle("win-perf", t !== "retina");
+  }
+  if (save) {
+    try {
+      localStorage.setItem("tutor_perf_tier", t);
+      if (meta) localStorage.setItem("tutor_bench_meta", JSON.stringify(meta));
+    } catch (_) {}
+  }
+  return t;
+}
+
+applyStudioPerfTier(getStudioPerfTier(), false);
 
 const state = {
   name: "",
@@ -2580,5 +2606,109 @@ window.addEventListener("message", (e) => {
     }
   }
 });
+
+// Studio Graphics Auto-Tune Popover (shared with Starblade Arcade via localStorage)
+(function initStudioPerfControls() {
+  const btn = $("studioPerfBtn");
+  const pop = $("studioPerfPop");
+  const statusEl = $("studioPerfStatus");
+  const runBtn = $("studioPerfRunBtn");
+  const resetBtn = $("studioPerfResetBtn");
+  if (!btn || !pop) return;
+  const tierBtns = Array.from(pop.querySelectorAll(".perf-pop-tier[data-perf]"));
+  const labels = { retina: "Ultra (2×)", balanced: "Laptop (1.25×)", lite: "Lite (1×)" };
+
+  function syncUi(msg, isOk) {
+    const cur = getStudioPerfTier();
+    tierBtns.forEach((b) => b.classList.toggle("active", b.dataset.perf === cur));
+    if (!statusEl) return;
+    if (msg) {
+      statusEl.textContent = msg;
+      statusEl.classList.toggle("ok", !!isOk);
+      return;
+    }
+    let meta = null;
+    try { meta = JSON.parse(localStorage.getItem("tutor_bench_meta") || "null"); } catch (_) {}
+    if (meta && meta.tier === cur && meta.mode === "bench") {
+      statusEl.textContent = `✓ Optimal: ${labels[cur]} (${meta.ms} ms/f)`;
+      statusEl.classList.add("ok");
+    } else if (meta && meta.tier === cur && meta.mode === "manual") {
+      statusEl.textContent = `Manual: ${labels[cur]}`;
+      statusEl.classList.remove("ok");
+    } else {
+      statusEl.textContent = `Auto: ${labels[cur]}`;
+      statusEl.classList.add("ok");
+    }
+  }
+
+  async function runStudioAutoTune() {
+    if (runBtn) { runBtn.disabled = true; runBtn.textContent = "⏳ Testing..."; }
+    syncUi("Testing graphics speed...", false);
+    await new Promise((r) => requestAnimationFrame(r));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cv = document.createElement("canvas");
+    cv.width = Math.round(960 * dpr);
+    cv.height = Math.round(540 * dpr);
+    const ctx = cv.getContext("2d");
+    const t0 = performance.now();
+    const FRAMES = 16;
+    for (let f = 0; f < FRAMES; f++) {
+      const grad = ctx.createRadialGradient(cv.width * 0.5, cv.height * 0.5, 10, cv.width * 0.5, cv.height * 0.5, cv.width * 0.6);
+      grad.addColorStop(0, "#1d4ed8");
+      grad.addColorStop(1, "#050914");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.shadowBlur = 12;
+      ctx.shadowColor = "#38bdf8";
+      ctx.fillStyle = "rgba(56,189,248,0.65)";
+      for (let i = 0; i < 160; i++) {
+        const x = ((i * 73 + f * 29) % cv.width);
+        const y = ((i * 41 + f * 17) % cv.height);
+        ctx.beginPath();
+        ctx.arc(x, y, 4 * dpr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.shadowBlur = 0;
+    }
+    try { ctx.getImageData(0, 0, 1, 1); } catch (_) {}
+    const ms = +((performance.now() - t0) / FRAMES).toFixed(1);
+    const best = ms <= 5.5 ? "retina" : (ms <= 13.5 ? "balanced" : "lite");
+    const meta = { mode: "bench", tier: best, ms, at: Date.now() };
+    applyStudioPerfTier(best, true, meta);
+    if (runBtn) { runBtn.disabled = false; runBtn.textContent = "⚡ Auto-Tune Optimal"; }
+    syncUi(`✓ Optimal: ${labels[best]} (${ms} ms/f)`, true);
+    return meta;
+  }
+  window.runTutorAutoTune = runStudioAutoTune;
+
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    const open = pop.hidden;
+    pop.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+    if (open) syncUi();
+  };
+  document.addEventListener("click", (e) => {
+    if (!pop.hidden && !pop.contains(e.target) && e.target !== btn) {
+      pop.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+    }
+  });
+  if (runBtn) runBtn.onclick = () => runStudioAutoTune();
+  tierBtns.forEach((b) => {
+    b.onclick = () => {
+      applyStudioPerfTier(b.dataset.perf, true, { mode: "manual", tier: b.dataset.perf, at: Date.now() });
+      syncUi();
+    };
+  });
+  if (resetBtn) {
+    resetBtn.onclick = () => {
+      try { localStorage.removeItem("tutor_perf_tier"); localStorage.removeItem("tutor_bench_meta"); } catch (_) {}
+      applyStudioPerfTier(getStudioDefaultTier(), false);
+      syncUi();
+    };
+  }
+  syncUi();
+})();
 
 boot();

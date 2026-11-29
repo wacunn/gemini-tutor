@@ -39,6 +39,20 @@
           <input type="checkbox" id="saUseAi" />
           <span>🌌 My Worlds</span>
         </label>
+        <div class="sa-perf-wrap">
+          <button type="button" class="sa-icon-btn" id="saPerfBtn" title="Auto-Tune Graphics &amp; Performance" aria-expanded="false">⚡</button>
+          <div class="sa-perf-pop" id="saPerfPop" hidden>
+            <div class="sa-perf-title">⚡ Graphics Auto-Tune</div>
+            <div class="sa-perf-status" id="saPerfStatus">Auto</div>
+            <button type="button" class="sa-btn primary sa-perf-run" id="saPerfRunBtn">⚡ Auto-Tune Optimal</button>
+            <div class="sa-perf-tiers">
+              <button type="button" class="sa-perf-tier" data-perf="retina">Ultra 2×</button>
+              <button type="button" class="sa-perf-tier" data-perf="balanced">Laptop</button>
+              <button type="button" class="sa-perf-tier" data-perf="lite">Lite</button>
+            </div>
+            <button type="button" class="sa-perf-reset" id="saPerfResetBtn">↺ Reset Auto</button>
+          </div>
+        </div>
         <button type="button" class="sa-icon-btn on" id="saVoiceBtn" title="Toggle voice" aria-pressed="true">🗣️</button>
         <button type="button" class="sa-icon-btn" id="saMuteBtn" title="Toggle sound effects" aria-pressed="false">🔊</button>
       </div>
@@ -80,6 +94,6 @@
     </div>
   </div>
 
-  <script type="module" src="/static/skill_arcade.js?v=183"></script>
+  <script type="module" src="/static/skill_arcade.js?v=184"></script>
 </body>
 </html>
