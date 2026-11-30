@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.7
+- **🔧 Fixed Parent Page Login Gate Staying Visible After Unlock (`static/parent.html`):**
+  - Fixed inline `style="display:grid"` on `#parentGate` overriding the HTML `hidden` attribute after entering the password (which caused `#parentContent` to render below the screen while `#parentGate` stayed visible). Added `[hidden] { display: none !important; }`, moved `.parent-gate` into CSS, and added clear loading/error handling in `doGateLogin()`.
+
 ## 1.9.6
 - **🌱 Competence-First Coaching & Zero Handwriting Line-Police (`tutor/media.py`, `tutor/coach.py`, `tutor/blackboard.py`, `tutor/controller.py`, `tutor/prompt.py`):**
   - **Killed Hair-Trigger Handwriting Line-Police**: Removed the blocking `HANDWRITING_LETTER_FIX` trap in `controller.py` and updated `media.py` so readable stylus handwriting is NEVER rejected over Sky/Fence/Grass/Worm line alignment or floating descender tails (`p`/`g`/`y`). The 4-line paper is now purely a helpful visual guide, not a scolding tripwire.

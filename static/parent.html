@@ -27,6 +27,17 @@
       box-sizing: border-box;
     }
 
+    [hidden] {
+      display: none !important;
+    }
+
+    .parent-gate {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+
     body {
       margin: 0;
       background: var(--bg);
@@ -252,7 +263,7 @@
 
 <body>
   <!-- Password Gate: shields report card, parent notes & Minecraft controls from child -->
-  <div id="parentGate" style="min-height:100vh;display:grid;place-items:center;padding:24px">
+  <div id="parentGate" class="parent-gate">
     <div class="card" style="width:min(420px,100%);padding:26px 24px;border:1px solid var(--line)">
       <h1 style="font-size:1.55rem;margin-bottom:6px">🔐 Parent Page</h1>
       <p class="muted" style="margin:0 0 16px;font-size:.92rem">
@@ -1221,18 +1232,29 @@
       async function doGateLogin() {
         const pw = ($("gatePw")?.value || "").trim();
         if (!pw) { $("gateMsg").textContent = "Enter your parent password."; $("gatePw")?.focus(); return; }
+        const btn = $("gateUnlockBtn");
+        if (btn) { btn.disabled = true; btn.textContent = "Unlocking…"; }
         $("gateMsg").textContent = "";
-        const r = await fetch("/api/parent/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ password: pw }),
-        });
-        if (!r.ok) {
-          $("gateMsg").textContent = "Incorrect parent password.";
-          $("gatePw")?.select();
-          return;
+        try {
+          const r = await fetch("/api/parent/login", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ password: pw }),
+          });
+          if (!r.ok) {
+            let msg = "Incorrect parent password.";
+            try { const j = await r.json(); if (j?.detail) msg = j.detail; } catch (_) {}
+            $("gateMsg").textContent = msg;
+            $("gatePw")?.select();
+            return;
+          }
+          await showParentApp();
+        } catch (err) {
+          $("gateMsg").textContent = "Could not reach Gemini Tutor server: " + String(err);
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = "Unlock"; }
         }
-        await showParentApp();
       }
       $("gateUnlockBtn").onclick = doGateLogin;
       $("gatePw").addEventListener("keydown", e => { if (e.key === "Enter") doGateLogin(); });
