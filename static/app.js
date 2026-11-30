@@ -2790,6 +2790,27 @@ window.addEventListener("message", (e) => {
   const tierBtns = Array.from(pop.querySelectorAll(".perf-pop-tier[data-perf]"));
   const labels = { retina: "Ultra (2×)", balanced: "Laptop (1.25×)", lite: "Lite (1×)" };
 
+  function detectGpuInfo() {
+    try {
+      const c = document.createElement("canvas");
+      const gl = c.getContext("webgl") || c.getContext("experimental-webgl");
+      if (!gl) return { renderer: "No WebGL", isSoftware: true };
+      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+      const raw = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "") : String(gl.getParameter(gl.RENDERER) || "");
+      const isSw = /swiftshader|llvmpipe|software|basic render|mesa offscreen/i.test(raw);
+      const shortName = raw
+        .replace(/^ANGLE\s*\([^,]+,\s*/i, "")
+        .replace(/,\s*Direct3D.*$/i, "")
+        .replace(/\s*\(0x[0-9a-f]+\).*$/i, "")
+        .replace(/\)\s*$/, "")
+        .trim()
+        .slice(0, 34);
+      return { renderer: shortName || "GPU", isSoftware: isSw };
+    } catch (_) {
+      return { renderer: "GPU", isSoftware: false };
+    }
+  }
+
   function syncUi(msg, isOk) {
     const cur = getStudioPerfTier();
     tierBtns.forEach((b) => b.classList.toggle("active", b.dataset.perf === cur));
@@ -2801,11 +2822,14 @@ window.addEventListener("message", (e) => {
     }
     let meta = null;
     try { meta = JSON.parse(localStorage.getItem("tutor_bench_meta") || "null"); } catch (_) {}
+    const gpuTag = meta?.gpu ? ` · ${meta.gpu}` : "";
     if (meta && meta.tier === cur && meta.mode === "bench") {
-      statusEl.textContent = `✓ Optimal: ${labels[cur]} (${meta.ms} ms/f)`;
-      statusEl.classList.add("ok");
+      statusEl.textContent = meta.isSoftware
+        ? `⚠ Software GPU (${meta.gpu || "CPU"}) · ${labels[cur]}`
+        : `✓ Optimal: ${labels[cur]} (${meta.ms} ms/f${gpuTag})`;
+      statusEl.classList.toggle("ok", !meta.isSoftware);
     } else if (meta && meta.tier === cur && meta.mode === "manual") {
-      statusEl.textContent = `Manual: ${labels[cur]}`;
+      statusEl.textContent = `Manual: ${labels[cur]}${gpuTag}`;
       statusEl.classList.remove("ok");
     } else {
       statusEl.textContent = `Auto: ${labels[cur]}`;
@@ -2815,40 +2839,57 @@ window.addEventListener("message", (e) => {
 
   async function runStudioAutoTune() {
     if (runBtn) { runBtn.disabled = true; runBtn.textContent = "⏳ Testing..."; }
-    syncUi("Testing graphics speed...", false);
-    await new Promise((r) => requestAnimationFrame(r));
+    syncUi("Checking GPU & rendering speed...", false);
+    const gpu = detectGpuInfo();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const cv = document.createElement("canvas");
     cv.width = Math.round(960 * dpr);
     cv.height = Math.round(540 * dpr);
-    const ctx = cv.getContext("2d");
-    const t0 = performance.now();
-    const FRAMES = 16;
-    for (let f = 0; f < FRAMES; f++) {
+    const ctx = cv.getContext("2d", { alpha: false });
+    const samples = [];
+    const TOTAL = 18;
+    for (let f = 0; f < TOTAL; f++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const t0 = performance.now();
       const grad = ctx.createRadialGradient(cv.width * 0.5, cv.height * 0.5, 10, cv.width * 0.5, cv.height * 0.5, cv.width * 0.6);
       grad.addColorStop(0, "#1d4ed8");
       grad.addColorStop(1, "#050914");
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, cv.width, cv.height);
-      ctx.shadowBlur = 12;
-      ctx.shadowColor = "#38bdf8";
       ctx.fillStyle = "rgba(56,189,248,0.65)";
-      for (let i = 0; i < 160; i++) {
+      ctx.beginPath();
+      for (let i = 0; i < 80; i++) {
         const x = ((i * 73 + f * 29) % cv.width);
         const y = ((i * 41 + f * 17) % cv.height);
-        ctx.beginPath();
-        ctx.arc(x, y, 4 * dpr, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(x + 3.5 * dpr, y);
+        ctx.arc(x, y, 3.5 * dpr, 0, Math.PI * 2);
       }
-      ctx.shadowBlur = 0;
+      ctx.fill();
+      ctx.save();
+      ctx.shadowBlur = 10 * dpr;
+      ctx.shadowColor = "#38bdf8";
+      ctx.strokeStyle = "#7dd3fc";
+      ctx.lineWidth = 2.5 * dpr;
+      ctx.beginPath();
+      ctx.arc(cv.width * 0.5, cv.height * 0.5, (60 + (f % 6) * 8) * dpr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      const dt = performance.now() - t0;
+      if (f >= 2) samples.push(dt);
     }
-    try { ctx.getImageData(0, 0, 1, 1); } catch (_) {}
-    const ms = +((performance.now() - t0) / FRAMES).toFixed(1);
-    const best = ms <= 5.5 ? "retina" : (ms <= 13.5 ? "balanced" : "lite");
-    const meta = { mode: "bench", tier: best, ms, at: Date.now() };
+    samples.sort((a, b) => a - b);
+    const median = samples[Math.floor(samples.length / 2)] || 8.0;
+    const ms = +median.toFixed(1);
+    const best = gpu.isSoftware ? "lite" : (ms <= 6.0 ? "retina" : (ms <= 12.5 ? "balanced" : "lite"));
+    const meta = { mode: "bench", tier: best, ms, gpu: gpu.renderer, isSoftware: gpu.isSoftware, at: Date.now() };
     applyStudioPerfTier(best, true, meta);
     if (runBtn) { runBtn.disabled = false; runBtn.textContent = "⚡ Auto-Tune Optimal"; }
-    syncUi(`✓ Optimal: ${labels[best]} (${ms} ms/f)`, true);
+    syncUi(
+      gpu.isSoftware
+        ? `⚠ Software GPU (${gpu.renderer}) — restart via Tutor icon`
+        : `✓ Optimal: ${labels[best]} (${ms} ms/f · ${gpu.renderer})`,
+      !gpu.isSoftware
+    );
     return meta;
   }
   window.runTutorAutoTune = runStudioAutoTune;

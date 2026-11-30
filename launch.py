@@ -42,15 +42,26 @@ def open_app() -> None:
             os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
             os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
         ]
+        profile_dir = ROOT / "data" / "browser_profile"
+        try:
+            profile_dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
         for browser in candidates:
             if Path(browser).exists():
                 subprocess.Popen([
                     browser,
+                    f"--user-data-dir={profile_dir}",
+                    "--no-first-run",
+                    "--no-default-browser-check",
                     f"--app={URL}",
                     "--start-fullscreen",
                     "--window-size=1280,860",
                     "--ignore-gpu-blocklist",
                     "--enable-gpu-rasterization",
+                    "--enable-accelerated-2d-canvas",
+                    "--enable-zero-copy",
+                    "--use-angle=d3d11",
                     "--disable-features=OverscrollHistoryNavigation",
                 ])
                 return

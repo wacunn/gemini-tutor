@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.8
+- **⚡ True Windows D3D11 Hardware GPU Acceleration & Accurate Auto-Tune Benchmark (`launch.py`, `static/app.js`, `static/skill_arcade.js`, `static/index.html`, `static/skill_arcade.html`):**
+  - **Dedicated Windows Browser Profile (`--user-data-dir`) + Full D3D11 GPU Flags**: Fixed a Chromium/Windows bug where passing GPU flags (`--ignore-gpu-blocklist`, `--enable-gpu-rasterization`, `--start-fullscreen`) was silently ignored whenever Chrome/Edge already had a background process running. `launch.py` now launches a dedicated app profile (`data/browser_profile`) with `--use-angle=d3d11`, `--enable-accelerated-2d-canvas`, `--enable-zero-copy`, `--enable-gpu-rasterization`, and `--ignore-gpu-blocklist`.
+  - **Fixed False `Lite` Benchmark Score + Real GPU Renderer Detection**: Removed the `ctx.getImageData(0,0,1,1)` GPU→CPU pipeline stall and 2,560-pass synchronous `shadowBlur` torture loop that falsely downgraded fast Lenovo Yoga iGPUs to `Lite`. Auto-Tune now measures `requestAnimationFrame`-paced Canvas2D frames matching real Starblade workload AND displays the actual detected GPU (`WEBGL_debug_renderer_info`, warning explicitly if stuck on `SwiftShader`).
+
 ## 1.9.7
 - **🔧 Fixed Parent Page Login Gate Staying Visible After Unlock (`static/parent.html`):**
   - Fixed inline `style="display:grid"` on `#parentGate` overriding the HTML `hidden` attribute after entering the password (which caused `#parentContent` to render below the screen while `#parentGate` stayed visible). Added `[hidden] { display: none !important; }`, moved `.parent-gate` into CSS, and added clear loading/error handling in `doGateLogin()`.
